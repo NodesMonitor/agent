@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"time"
 
@@ -36,14 +37,28 @@ func (c *channel) close() {
 	c.stream = nil
 }
 
+func (c *channel) exchange(s *pb.Sample) error {
+	reused := c.stream != nil
+	deadline := time.Now().Add(sendTimeout)
+	err := c.attempt(s, sendTimeout)
+	// A stream may have closed while idle (e.g. a receiver restart).
+	// Retry only a fresh packet under the original timeout and identity.
+	if reused && !s.Historical && (errors.Is(err, io.EOF) || status.Code(err) == codes.Unavailable) {
+		if left := time.Until(deadline); left > time.Second {
+			return c.attempt(s, left)
+		}
+	}
+	return err
+}
+
 // Bound opening, sending and waiting for the matching durable receipt together.
-func (c *channel) exchange(s *pb.Sample) (err error) {
+func (c *channel) attempt(s *pb.Sample, timeout time.Duration) (err error) {
 	opening := c.stream == nil
 	var ctx context.Context
 	if opening {
 		ctx, c.cancel = context.WithCancel(metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer "+c.key))
 	}
-	timer := time.AfterFunc(sendTimeout, c.cancel)
+	timer := time.AfterFunc(timeout, c.cancel)
 	defer func() {
 		if !timer.Stop() || err != nil {
 			c.close()

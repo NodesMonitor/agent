@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"io"
 	"testing"
 	"time"
 
 	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -66,6 +69,29 @@ type replyStream struct {
 
 func (s replyStream) Send(*pb.Sample) error      { return nil }
 func (s replyStream) Recv() (*pb.Receipt, error) { return s.ack, nil }
+
+type closedStream struct{ replyStream }
+
+func (closedStream) Send(*pb.Sample) error { return io.EOF }
+
+type reconnectClient struct{ pb.TelemetryClient }
+
+func (reconnectClient) Connect(context.Context, ...grpc.CallOption) (pb.Telemetry_ConnectClient, error) {
+	return replyStream{ack: &pb.Receipt{SessionId: "a", Sequence: 1, Duplicate: true}}, nil
+}
+func TestClosedStreamRetriesOnlyFreshPackets(t *testing.T) {
+	for _, historical := range []bool{false, true} {
+		c := channel{client: reconnectClient{}, stream: closedStream{}, cancel: func() {}}
+		s := sample("a", 1)
+		s.Historical = historical
+		err := c.exchange(s)
+		c.close()
+		if historical && err != io.EOF || !historical && err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestReceiptIdentity(t *testing.T) {
 	for _, ack := range []*pb.Receipt{{Sequence: 1, SessionId: "wrong"}, {Sequence: 2, SessionId: "a"}, {Sequence: 1, SessionId: "a", Duplicate: true}} {
 		c := channel{stream: replyStream{ack: ack}, cancel: func() {}}
