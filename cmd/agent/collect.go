@@ -42,7 +42,7 @@ func collect(root string, previous *cpuTime) *pb.Sample {
 		*previous = next
 	}
 	if data, err := os.ReadFile(root + "/meminfo"); err == nil {
-		var available *uint64
+		var available, swapFree *uint64
 		for _, line := range strings.Split(string(data), "\n") {
 			fields := strings.Fields(line)
 			if len(fields) != 3 || fields[2] != "kB" {
@@ -58,7 +58,15 @@ func collect(root string, previous *cpuTime) *pb.Sample {
 				s.RamTotalBytes = &v
 			case "MemAvailable:":
 				available = &v
+			case "SwapTotal:":
+				s.SwapTotalBytes = &v
+			case "SwapFree:":
+				swapFree = &v
 			}
+		}
+		if swapFree != nil && s.SwapTotalBytes != nil && *swapFree <= *s.SwapTotalBytes {
+			used := *s.SwapTotalBytes - *swapFree
+			s.SwapUsedBytes = &used
 		}
 		if available != nil && s.RamTotalBytes != nil && *available <= *s.RamTotalBytes {
 			used := *s.RamTotalBytes - *available

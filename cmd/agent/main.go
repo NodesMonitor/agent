@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"github.com/NodesMonitor/agent/cmd/internal/host"
 	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 	common "github.com/NodesMonitor/monitoring/gen/common/v1"
 	"google.golang.org/grpc"
@@ -22,7 +23,7 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
+const version = host.Version
 
 type config struct {
 	Endpoint string
@@ -82,21 +83,6 @@ func enroll(endpoint string) error {
 	return os.Rename("credentials.tmp", "credentials.json")
 }
 
-func helperVersion() string {
-	conn, err := net.DialTimeout("unix", "/run/nodemonitor/helper.sock", time.Second)
-	if err != nil {
-		return ""
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(time.Second))
-	fmt.Fprintln(conn, "status")
-	var result struct{ Version string }
-	if json.NewDecoder(conn).Decode(&result) != nil {
-		return ""
-	}
-	return result.Version
-}
-
 func stream(client pb.TelemetryClient, cfg config, previous *cpuTime, backoff *time.Duration) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -109,6 +95,7 @@ func stream(client pb.TelemetryClient, cfg config, previous *cpuTime, backoff *t
 	}
 	var session [16]byte
 	rand.Read(session[:])
+	var resources collector
 	for seq := uint64(1); ; seq++ {
 		started := time.Now()
 		sample := collect("/host", previous)
@@ -116,7 +103,7 @@ func stream(client pb.TelemetryClient, cfg config, previous *cpuTime, backoff *t
 		sample.SessionId = fmt.Sprintf("%x", session)
 		sample.Sequence = seq
 		sample.AgentVersion = version
-		sample.HelperVersion = helperVersion()
+		resources.update(sample, started)
 		if err = channel.Send(sample); err != nil {
 			return err
 		}
