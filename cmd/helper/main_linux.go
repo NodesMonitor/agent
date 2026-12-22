@@ -2,7 +2,8 @@ package main
 
 import (
 	"bufio"
-	"fmt"
+	"encoding/json"
+	"github.com/NodesMonitor/agent/cmd/internal/host"
 	"golang.org/x/sys/unix"
 	"io"
 	"log"
@@ -26,8 +27,14 @@ func handle(c *net.UnixConn) {
 		return
 	}
 	cmd, err := bufio.NewReader(io.LimitReader(c, 32)).ReadString('\n')
-	if err == nil && cmd == "status\n" {
-		fmt.Fprintln(c, `{"version":"0.1.0","status":"ready"}`)
+	if err != nil {
+		return
+	}
+	switch cmd {
+	case "status\n":
+		json.NewEncoder(c).Encode(host.Status{Version: host.Version, Status: "ready", System: system(), Load: host.Load(read("/proc/loadavg")), Interfaces: interfaces()})
+	case "disks\n":
+		json.NewEncoder(c).Encode(disks())
 	}
 }
 
