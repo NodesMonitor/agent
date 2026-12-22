@@ -30,17 +30,19 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
 fi
 systemctl start docker
 docker compose version
-docker build --network=none -t nodemonitor-agent:0.2.0 .
+docker build --network=none -t nodemonitor-agent:0.3.0 .
 root=/opt/nodemonitor
 install -d -m 0700 "$root" "$root/bin" "$root/data" "$root/backups"
 if [[ -f $root/docker-compose.yml ]] && ! cmp -s docker-compose.yml "$root/docker-compose.yml"; then
-  # Only migrate the unmodified 0.1.0 template. Preserve local overrides.
-  if [[ $(sha256sum "$root/docker-compose.yml" | cut -d' ' -f1) != bd7fae42695ea489259e99a859822e599ee2d0ac12988a8b3f4f60b8849545c6 ]]; then
-    echo 'Локальный docker-compose.yml изменён. Сверьте его с шаблоном комплекта перед обновлением.' >&2
-    exit 1
-  fi
-  install -m 0600 "$root/docker-compose.yml" "$root/backups/docker-compose-0.1.0.yml"
+  # Migrate only known stock templates. Preserve local overrides.
+  case $(sha256sum "$root/docker-compose.yml" | cut -d' ' -f1) in
+    bd7fae42695ea489259e99a859822e599ee2d0ac12988a8b3f4f60b8849545c6) old=0.1.0 ;;
+    aa2c1e0f78cabd3e4b418d8dcd777dc597c6ecdc928cb686346e5ccad3ceebe3) old=0.2.0 ;;
+    *) echo 'Локальный docker-compose.yml изменён. Сверьте его с шаблоном комплекта перед обновлением.' >&2; exit 1 ;;
+  esac
+  install -m 0600 "$root/docker-compose.yml" "$root/backups/docker-compose-$old.yml"
 fi
+install -d -o 65532 -g 65532 -m 0700 "$root/data/queue"
 install -m 0600 docker-compose.yml "$root/"
 install -m 0755 helper "$root/bin/nodemonitor-helper"
 install -m 0644 nodemonitor-helper.service /etc/systemd/system/nodemonitor-helper.service
@@ -67,4 +69,4 @@ chown 65532:65532 "$root/credentials.json"
 chmod 0400 "$root/credentials.json"
 cd "$root"
 docker compose up -d --force-recreate agent
-echo 'Agent 0.2.0 запущен. Проверьте первый сигнал в панели.'
+echo 'Agent 0.3.0 запущен. Проверьте первый сигнал в панели.'
