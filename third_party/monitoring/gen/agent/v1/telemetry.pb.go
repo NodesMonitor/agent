@@ -35,6 +35,13 @@ type Sample struct {
 	UptimeSeconds  *uint64                `protobuf:"varint,9,opt,name=uptime_seconds,json=uptimeSeconds,proto3,oneof" json:"uptime_seconds,omitempty"`
 	Historical     bool                   `protobuf:"varint,10,opt,name=historical,proto3" json:"historical,omitempty"`
 	HelperVersion  string                 `protobuf:"bytes,11,opt,name=helper_version,json=helperVersion,proto3" json:"helper_version,omitempty"`
+	SwapUsedBytes  *uint64                `protobuf:"varint,12,opt,name=swap_used_bytes,json=swapUsedBytes,proto3,oneof" json:"swap_used_bytes,omitempty"`
+	SwapTotalBytes *uint64                `protobuf:"varint,13,opt,name=swap_total_bytes,json=swapTotalBytes,proto3,oneof" json:"swap_total_bytes,omitempty"`
+	LoadAverage    []float64              `protobuf:"fixed64,14,rep,packed,name=load_average,json=loadAverage,proto3" json:"load_average,omitempty"` // 1, 5, 15 minutes, or empty
+	System         *SystemInfo            `protobuf:"bytes,15,opt,name=system,proto3" json:"system,omitempty"`                                       // On connect and change
+	Interfaces     []*Interface           `protobuf:"bytes,16,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
+	Disks          *DiskSample            `protobuf:"bytes,17,opt,name=disks,proto3" json:"disks,omitempty"` // Every 60 seconds
+	AgentUsage     *AgentUsage            `protobuf:"bytes,18,opt,name=agent_usage,json=agentUsage,proto3" json:"agent_usage,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -146,6 +153,524 @@ func (x *Sample) GetHelperVersion() string {
 	return ""
 }
 
+func (x *Sample) GetSwapUsedBytes() uint64 {
+	if x != nil && x.SwapUsedBytes != nil {
+		return *x.SwapUsedBytes
+	}
+	return 0
+}
+
+func (x *Sample) GetSwapTotalBytes() uint64 {
+	if x != nil && x.SwapTotalBytes != nil {
+		return *x.SwapTotalBytes
+	}
+	return 0
+}
+
+func (x *Sample) GetLoadAverage() []float64 {
+	if x != nil {
+		return x.LoadAverage
+	}
+	return nil
+}
+
+func (x *Sample) GetSystem() *SystemInfo {
+	if x != nil {
+		return x.System
+	}
+	return nil
+}
+
+func (x *Sample) GetInterfaces() []*Interface {
+	if x != nil {
+		return x.Interfaces
+	}
+	return nil
+}
+
+func (x *Sample) GetDisks() *DiskSample {
+	if x != nil {
+		return x.Disks
+	}
+	return nil
+}
+
+func (x *Sample) GetAgentUsage() *AgentUsage {
+	if x != nil {
+		return x.AgentUsage
+	}
+	return nil
+}
+
+type SystemInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Os            string                 `protobuf:"bytes,1,opt,name=os,proto3" json:"os,omitempty"`
+	Kernel        string                 `protobuf:"bytes,2,opt,name=kernel,proto3" json:"kernel,omitempty"`
+	Architecture  string                 `protobuf:"bytes,3,opt,name=architecture,proto3" json:"architecture,omitempty"`
+	CpuModel      string                 `protobuf:"bytes,4,opt,name=cpu_model,json=cpuModel,proto3" json:"cpu_model,omitempty"`
+	LogicalCpus   uint32                 `protobuf:"varint,5,opt,name=logical_cpus,json=logicalCpus,proto3" json:"logical_cpus,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SystemInfo) Reset() {
+	*x = SystemInfo{}
+	mi := &file_agent_v1_telemetry_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SystemInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SystemInfo) ProtoMessage() {}
+
+func (x *SystemInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_telemetry_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SystemInfo.ProtoReflect.Descriptor instead.
+func (*SystemInfo) Descriptor() ([]byte, []int) {
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *SystemInfo) GetOs() string {
+	if x != nil {
+		return x.Os
+	}
+	return ""
+}
+
+func (x *SystemInfo) GetKernel() string {
+	if x != nil {
+		return x.Kernel
+	}
+	return ""
+}
+
+func (x *SystemInfo) GetArchitecture() string {
+	if x != nil {
+		return x.Architecture
+	}
+	return ""
+}
+
+func (x *SystemInfo) GetCpuModel() string {
+	if x != nil {
+		return x.CpuModel
+	}
+	return ""
+}
+
+func (x *SystemInfo) GetLogicalCpus() uint32 {
+	if x != nil {
+		return x.LogicalCpus
+	}
+	return 0
+}
+
+// Input/output means receive/transmit for networks and read/write for disks.
+type Counters struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	InputBytes       *uint64                `protobuf:"varint,1,opt,name=input_bytes,json=inputBytes,proto3,oneof" json:"input_bytes,omitempty"`
+	OutputBytes      *uint64                `protobuf:"varint,2,opt,name=output_bytes,json=outputBytes,proto3,oneof" json:"output_bytes,omitempty"`
+	InputDeltaBytes  *uint64                `protobuf:"varint,3,opt,name=input_delta_bytes,json=inputDeltaBytes,proto3,oneof" json:"input_delta_bytes,omitempty"`
+	OutputDeltaBytes *uint64                `protobuf:"varint,4,opt,name=output_delta_bytes,json=outputDeltaBytes,proto3,oneof" json:"output_delta_bytes,omitempty"`
+	ElapsedMs        *uint64                `protobuf:"varint,5,opt,name=elapsed_ms,json=elapsedMs,proto3,oneof" json:"elapsed_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *Counters) Reset() {
+	*x = Counters{}
+	mi := &file_agent_v1_telemetry_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Counters) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Counters) ProtoMessage() {}
+
+func (x *Counters) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_telemetry_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Counters.ProtoReflect.Descriptor instead.
+func (*Counters) Descriptor() ([]byte, []int) {
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *Counters) GetInputBytes() uint64 {
+	if x != nil && x.InputBytes != nil {
+		return *x.InputBytes
+	}
+	return 0
+}
+
+func (x *Counters) GetOutputBytes() uint64 {
+	if x != nil && x.OutputBytes != nil {
+		return *x.OutputBytes
+	}
+	return 0
+}
+
+func (x *Counters) GetInputDeltaBytes() uint64 {
+	if x != nil && x.InputDeltaBytes != nil {
+		return *x.InputDeltaBytes
+	}
+	return 0
+}
+
+func (x *Counters) GetOutputDeltaBytes() uint64 {
+	if x != nil && x.OutputDeltaBytes != nil {
+		return *x.OutputDeltaBytes
+	}
+	return 0
+}
+
+func (x *Counters) GetElapsedMs() uint64 {
+	if x != nil && x.ElapsedMs != nil {
+		return *x.ElapsedMs
+	}
+	return 0
+}
+
+type Interface struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Index         uint32                 `protobuf:"varint,2,opt,name=index,proto3" json:"index,omitempty"`
+	Traffic       *Counters              `protobuf:"bytes,3,opt,name=traffic,proto3" json:"traffic,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Interface) Reset() {
+	*x = Interface{}
+	mi := &file_agent_v1_telemetry_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Interface) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Interface) ProtoMessage() {}
+
+func (x *Interface) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_telemetry_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Interface.ProtoReflect.Descriptor instead.
+func (*Interface) Descriptor() ([]byte, []int) {
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *Interface) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Interface) GetIndex() uint32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *Interface) GetTraffic() *Counters {
+	if x != nil {
+		return x.Traffic
+	}
+	return nil
+}
+
+type Filesystem struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Mount          string                 `protobuf:"bytes,1,opt,name=mount,proto3" json:"mount,omitempty"`
+	Type           string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	TotalBytes     *uint64                `protobuf:"varint,3,opt,name=total_bytes,json=totalBytes,proto3,oneof" json:"total_bytes,omitempty"`
+	UsedBytes      *uint64                `protobuf:"varint,4,opt,name=used_bytes,json=usedBytes,proto3,oneof" json:"used_bytes,omitempty"`
+	AvailableBytes *uint64                `protobuf:"varint,5,opt,name=available_bytes,json=availableBytes,proto3,oneof" json:"available_bytes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *Filesystem) Reset() {
+	*x = Filesystem{}
+	mi := &file_agent_v1_telemetry_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Filesystem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Filesystem) ProtoMessage() {}
+
+func (x *Filesystem) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_telemetry_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Filesystem.ProtoReflect.Descriptor instead.
+func (*Filesystem) Descriptor() ([]byte, []int) {
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Filesystem) GetMount() string {
+	if x != nil {
+		return x.Mount
+	}
+	return ""
+}
+
+func (x *Filesystem) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *Filesystem) GetTotalBytes() uint64 {
+	if x != nil && x.TotalBytes != nil {
+		return *x.TotalBytes
+	}
+	return 0
+}
+
+func (x *Filesystem) GetUsedBytes() uint64 {
+	if x != nil && x.UsedBytes != nil {
+		return *x.UsedBytes
+	}
+	return 0
+}
+
+func (x *Filesystem) GetAvailableBytes() uint64 {
+	if x != nil && x.AvailableBytes != nil {
+		return *x.AvailableBytes
+	}
+	return 0
+}
+
+type Device struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Io            *Counters              `protobuf:"bytes,2,opt,name=io,proto3" json:"io,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Device) Reset() {
+	*x = Device{}
+	mi := &file_agent_v1_telemetry_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Device) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Device) ProtoMessage() {}
+
+func (x *Device) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_telemetry_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Device.ProtoReflect.Descriptor instead.
+func (*Device) Descriptor() ([]byte, []int) {
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *Device) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Device) GetIo() *Counters {
+	if x != nil {
+		return x.Io
+	}
+	return nil
+}
+
+type DiskSample struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	MeasuredUnixMs int64                  `protobuf:"varint,1,opt,name=measured_unix_ms,json=measuredUnixMs,proto3" json:"measured_unix_ms,omitempty"`
+	Filesystems    []*Filesystem          `protobuf:"bytes,2,rep,name=filesystems,proto3" json:"filesystems,omitempty"`
+	Devices        []*Device              `protobuf:"bytes,3,rep,name=devices,proto3" json:"devices,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *DiskSample) Reset() {
+	*x = DiskSample{}
+	mi := &file_agent_v1_telemetry_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiskSample) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiskSample) ProtoMessage() {}
+
+func (x *DiskSample) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_telemetry_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiskSample.ProtoReflect.Descriptor instead.
+func (*DiskSample) Descriptor() ([]byte, []int) {
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *DiskSample) GetMeasuredUnixMs() int64 {
+	if x != nil {
+		return x.MeasuredUnixMs
+	}
+	return 0
+}
+
+func (x *DiskSample) GetFilesystems() []*Filesystem {
+	if x != nil {
+		return x.Filesystems
+	}
+	return nil
+}
+
+func (x *DiskSample) GetDevices() []*Device {
+	if x != nil {
+		return x.Devices
+	}
+	return nil
+}
+
+type AgentUsage struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	CpuPercent    *float64               `protobuf:"fixed64,1,opt,name=cpu_percent,json=cpuPercent,proto3,oneof" json:"cpu_percent,omitempty"` // Relative to one logical CPU
+	RssBytes      *uint64                `protobuf:"varint,2,opt,name=rss_bytes,json=rssBytes,proto3,oneof" json:"rss_bytes,omitempty"`
+	Traffic       *Counters              `protobuf:"bytes,3,opt,name=traffic,proto3" json:"traffic,omitempty"`
+	BufferBytes   *uint64                `protobuf:"varint,4,opt,name=buffer_bytes,json=bufferBytes,proto3,oneof" json:"buffer_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AgentUsage) Reset() {
+	*x = AgentUsage{}
+	mi := &file_agent_v1_telemetry_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AgentUsage) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AgentUsage) ProtoMessage() {}
+
+func (x *AgentUsage) ProtoReflect() protoreflect.Message {
+	mi := &file_agent_v1_telemetry_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AgentUsage.ProtoReflect.Descriptor instead.
+func (*AgentUsage) Descriptor() ([]byte, []int) {
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *AgentUsage) GetCpuPercent() float64 {
+	if x != nil && x.CpuPercent != nil {
+		return *x.CpuPercent
+	}
+	return 0
+}
+
+func (x *AgentUsage) GetRssBytes() uint64 {
+	if x != nil && x.RssBytes != nil {
+		return *x.RssBytes
+	}
+	return 0
+}
+
+func (x *AgentUsage) GetTraffic() *Counters {
+	if x != nil {
+		return x.Traffic
+	}
+	return nil
+}
+
+func (x *AgentUsage) GetBufferBytes() uint64 {
+	if x != nil && x.BufferBytes != nil {
+		return *x.BufferBytes
+	}
+	return 0
+}
+
 type Receipt struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sequence      uint64                 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
@@ -156,7 +681,7 @@ type Receipt struct {
 
 func (x *Receipt) Reset() {
 	*x = Receipt{}
-	mi := &file_agent_v1_telemetry_proto_msgTypes[1]
+	mi := &file_agent_v1_telemetry_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -168,7 +693,7 @@ func (x *Receipt) String() string {
 func (*Receipt) ProtoMessage() {}
 
 func (x *Receipt) ProtoReflect() protoreflect.Message {
-	mi := &file_agent_v1_telemetry_proto_msgTypes[1]
+	mi := &file_agent_v1_telemetry_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -181,7 +706,7 @@ func (x *Receipt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Receipt.ProtoReflect.Descriptor instead.
 func (*Receipt) Descriptor() ([]byte, []int) {
-	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{1}
+	return file_agent_v1_telemetry_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Receipt) GetSequence() uint64 {
@@ -202,7 +727,7 @@ var File_agent_v1_telemetry_proto protoreflect.FileDescriptor
 
 const file_agent_v1_telemetry_proto_rawDesc = "" +
 	"\n" +
-	"\x18agent/v1/telemetry.proto\x12\bagent.v1\x1a\x18common/v1/identity.proto\"\xe6\x03\n" +
+	"\x18agent/v1/telemetry.proto\x12\bagent.v1\x1a\x18common/v1/identity.proto\"\xd4\x06\n" +
 	"\x06Sample\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1d\n" +
 	"\n" +
@@ -219,11 +744,78 @@ const file_agent_v1_telemetry_proto_rawDesc = "" +
 	"historical\x18\n" +
 	" \x01(\bR\n" +
 	"historical\x12%\n" +
-	"\x0ehelper_version\x18\v \x01(\tR\rhelperVersionB\x0e\n" +
+	"\x0ehelper_version\x18\v \x01(\tR\rhelperVersion\x12+\n" +
+	"\x0fswap_used_bytes\x18\f \x01(\x04H\x04R\rswapUsedBytes\x88\x01\x01\x12-\n" +
+	"\x10swap_total_bytes\x18\r \x01(\x04H\x05R\x0eswapTotalBytes\x88\x01\x01\x12!\n" +
+	"\fload_average\x18\x0e \x03(\x01R\vloadAverage\x12,\n" +
+	"\x06system\x18\x0f \x01(\v2\x14.agent.v1.SystemInfoR\x06system\x123\n" +
+	"\n" +
+	"interfaces\x18\x10 \x03(\v2\x13.agent.v1.InterfaceR\n" +
+	"interfaces\x12*\n" +
+	"\x05disks\x18\x11 \x01(\v2\x14.agent.v1.DiskSampleR\x05disks\x125\n" +
+	"\vagent_usage\x18\x12 \x01(\v2\x14.agent.v1.AgentUsageR\n" +
+	"agentUsageB\x0e\n" +
 	"\f_cpu_percentB\x11\n" +
 	"\x0f_ram_used_bytesB\x12\n" +
 	"\x10_ram_total_bytesB\x11\n" +
-	"\x0f_uptime_seconds\"C\n" +
+	"\x0f_uptime_secondsB\x12\n" +
+	"\x10_swap_used_bytesB\x13\n" +
+	"\x11_swap_total_bytes\"\x98\x01\n" +
+	"\n" +
+	"SystemInfo\x12\x0e\n" +
+	"\x02os\x18\x01 \x01(\tR\x02os\x12\x16\n" +
+	"\x06kernel\x18\x02 \x01(\tR\x06kernel\x12\"\n" +
+	"\farchitecture\x18\x03 \x01(\tR\farchitecture\x12\x1b\n" +
+	"\tcpu_model\x18\x04 \x01(\tR\bcpuModel\x12!\n" +
+	"\flogical_cpus\x18\x05 \x01(\rR\vlogicalCpus\"\xbd\x02\n" +
+	"\bCounters\x12$\n" +
+	"\vinput_bytes\x18\x01 \x01(\x04H\x00R\n" +
+	"inputBytes\x88\x01\x01\x12&\n" +
+	"\foutput_bytes\x18\x02 \x01(\x04H\x01R\voutputBytes\x88\x01\x01\x12/\n" +
+	"\x11input_delta_bytes\x18\x03 \x01(\x04H\x02R\x0finputDeltaBytes\x88\x01\x01\x121\n" +
+	"\x12output_delta_bytes\x18\x04 \x01(\x04H\x03R\x10outputDeltaBytes\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"elapsed_ms\x18\x05 \x01(\x04H\x04R\telapsedMs\x88\x01\x01B\x0e\n" +
+	"\f_input_bytesB\x0f\n" +
+	"\r_output_bytesB\x14\n" +
+	"\x12_input_delta_bytesB\x15\n" +
+	"\x13_output_delta_bytesB\r\n" +
+	"\v_elapsed_ms\"c\n" +
+	"\tInterface\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05index\x18\x02 \x01(\rR\x05index\x12,\n" +
+	"\atraffic\x18\x03 \x01(\v2\x12.agent.v1.CountersR\atraffic\"\xe1\x01\n" +
+	"\n" +
+	"Filesystem\x12\x14\n" +
+	"\x05mount\x18\x01 \x01(\tR\x05mount\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12$\n" +
+	"\vtotal_bytes\x18\x03 \x01(\x04H\x00R\n" +
+	"totalBytes\x88\x01\x01\x12\"\n" +
+	"\n" +
+	"used_bytes\x18\x04 \x01(\x04H\x01R\tusedBytes\x88\x01\x01\x12,\n" +
+	"\x0favailable_bytes\x18\x05 \x01(\x04H\x02R\x0eavailableBytes\x88\x01\x01B\x0e\n" +
+	"\f_total_bytesB\r\n" +
+	"\v_used_bytesB\x12\n" +
+	"\x10_available_bytes\"@\n" +
+	"\x06Device\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\"\n" +
+	"\x02io\x18\x02 \x01(\v2\x12.agent.v1.CountersR\x02io\"\x9a\x01\n" +
+	"\n" +
+	"DiskSample\x12(\n" +
+	"\x10measured_unix_ms\x18\x01 \x01(\x03R\x0emeasuredUnixMs\x126\n" +
+	"\vfilesystems\x18\x02 \x03(\v2\x14.agent.v1.FilesystemR\vfilesystems\x12*\n" +
+	"\adevices\x18\x03 \x03(\v2\x10.agent.v1.DeviceR\adevices\"\xd9\x01\n" +
+	"\n" +
+	"AgentUsage\x12$\n" +
+	"\vcpu_percent\x18\x01 \x01(\x01H\x00R\n" +
+	"cpuPercent\x88\x01\x01\x12 \n" +
+	"\trss_bytes\x18\x02 \x01(\x04H\x01R\brssBytes\x88\x01\x01\x12,\n" +
+	"\atraffic\x18\x03 \x01(\v2\x12.agent.v1.CountersR\atraffic\x12&\n" +
+	"\fbuffer_bytes\x18\x04 \x01(\x04H\x02R\vbufferBytes\x88\x01\x01B\x0e\n" +
+	"\f_cpu_percentB\f\n" +
+	"\n" +
+	"_rss_bytesB\x0f\n" +
+	"\r_buffer_bytes\"C\n" +
 	"\aReceipt\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x1c\n" +
 	"\tduplicate\x18\x02 \x01(\bR\tduplicate2y\n" +
@@ -243,23 +835,39 @@ func file_agent_v1_telemetry_proto_rawDescGZIP() []byte {
 	return file_agent_v1_telemetry_proto_rawDescData
 }
 
-var file_agent_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_agent_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_agent_v1_telemetry_proto_goTypes = []any{
 	(*Sample)(nil),        // 0: agent.v1.Sample
-	(*Receipt)(nil),       // 1: agent.v1.Receipt
-	(*v1.Enrollment)(nil), // 2: common.v1.Enrollment
-	(*v1.Credential)(nil), // 3: common.v1.Credential
+	(*SystemInfo)(nil),    // 1: agent.v1.SystemInfo
+	(*Counters)(nil),      // 2: agent.v1.Counters
+	(*Interface)(nil),     // 3: agent.v1.Interface
+	(*Filesystem)(nil),    // 4: agent.v1.Filesystem
+	(*Device)(nil),        // 5: agent.v1.Device
+	(*DiskSample)(nil),    // 6: agent.v1.DiskSample
+	(*AgentUsage)(nil),    // 7: agent.v1.AgentUsage
+	(*Receipt)(nil),       // 8: agent.v1.Receipt
+	(*v1.Enrollment)(nil), // 9: common.v1.Enrollment
+	(*v1.Credential)(nil), // 10: common.v1.Credential
 }
 var file_agent_v1_telemetry_proto_depIdxs = []int32{
-	2, // 0: agent.v1.Telemetry.Register:input_type -> common.v1.Enrollment
-	0, // 1: agent.v1.Telemetry.Connect:input_type -> agent.v1.Sample
-	3, // 2: agent.v1.Telemetry.Register:output_type -> common.v1.Credential
-	1, // 3: agent.v1.Telemetry.Connect:output_type -> agent.v1.Receipt
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1,  // 0: agent.v1.Sample.system:type_name -> agent.v1.SystemInfo
+	3,  // 1: agent.v1.Sample.interfaces:type_name -> agent.v1.Interface
+	6,  // 2: agent.v1.Sample.disks:type_name -> agent.v1.DiskSample
+	7,  // 3: agent.v1.Sample.agent_usage:type_name -> agent.v1.AgentUsage
+	2,  // 4: agent.v1.Interface.traffic:type_name -> agent.v1.Counters
+	2,  // 5: agent.v1.Device.io:type_name -> agent.v1.Counters
+	4,  // 6: agent.v1.DiskSample.filesystems:type_name -> agent.v1.Filesystem
+	5,  // 7: agent.v1.DiskSample.devices:type_name -> agent.v1.Device
+	2,  // 8: agent.v1.AgentUsage.traffic:type_name -> agent.v1.Counters
+	9,  // 9: agent.v1.Telemetry.Register:input_type -> common.v1.Enrollment
+	0,  // 10: agent.v1.Telemetry.Connect:input_type -> agent.v1.Sample
+	10, // 11: agent.v1.Telemetry.Register:output_type -> common.v1.Credential
+	8,  // 12: agent.v1.Telemetry.Connect:output_type -> agent.v1.Receipt
+	11, // [11:13] is the sub-list for method output_type
+	9,  // [9:11] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_agent_v1_telemetry_proto_init() }
@@ -268,13 +876,16 @@ func file_agent_v1_telemetry_proto_init() {
 		return
 	}
 	file_agent_v1_telemetry_proto_msgTypes[0].OneofWrappers = []any{}
+	file_agent_v1_telemetry_proto_msgTypes[2].OneofWrappers = []any{}
+	file_agent_v1_telemetry_proto_msgTypes[4].OneofWrappers = []any{}
+	file_agent_v1_telemetry_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_agent_v1_telemetry_proto_rawDesc), len(file_agent_v1_telemetry_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
