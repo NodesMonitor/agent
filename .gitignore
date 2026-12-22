@@ -1,0 +1,33 @@
+# Локальные настройки и секреты
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+/secrets/
+
+# Рабочие файлы
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Локальные сборки и отчёты Go
+/bin/
+/dist/
+/agent
+/helper
+*.exe
+*.test
+*.prof
+/coverage.out
+/coverage.html
+/go.work
+/go.work.sum
+
+# Состояние тестовой ноды
+/data/
+/backups/
