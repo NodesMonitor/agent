@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -12,11 +11,10 @@ import (
 	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 	common "github.com/NodesMonitor/monitoring/gen/common/v1"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"log"
-	randv2 "math/rand/v2"
 	"net"
 	"os"
 	"strings"
@@ -40,7 +38,8 @@ func connect(endpoint string) (*grpc.ClientConn, error) {
 	if err == nil && len(data) > 0 && !certs.AppendCertsFromPEM(data) {
 		return nil, fmt.Errorf("invalid CA")
 	}
-	return grpc.NewClient(endpoint, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{RootCAs: certs, MinVersion: tls.VersionTLS12})))
+	retry := grpc.ConnectParams{Backoff: backoff.Config{BaseDelay: time.Second, Multiplier: 2, Jitter: 0.25, MaxDelay: 30 * time.Second}, MinConnectTimeout: 5 * time.Second}
+	return grpc.NewClient(endpoint, grpc.WithConnectParams(retry), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{RootCAs: certs, MinVersion: tls.VersionTLS12})))
 }
 
 func enroll(endpoint string) error {
@@ -83,47 +82,6 @@ func enroll(endpoint string) error {
 	return os.Rename("credentials.tmp", "credentials.json")
 }
 
-func stream(client pb.TelemetryClient, cfg config, previous *cpuTime, backoff *time.Duration) error {
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+cfg.Key)
-	timer := time.AfterFunc(15*time.Second, cancel)
-	defer timer.Stop()
-	channel, err := client.Connect(ctx)
-	if err != nil {
-		return err
-	}
-	var session [16]byte
-	rand.Read(session[:])
-	var resources collector
-	for seq := uint64(1); ; seq++ {
-		started := time.Now()
-		sample := collect("/host", previous)
-		sample.NodeId = cfg.Node
-		sample.SessionId = fmt.Sprintf("%x", session)
-		sample.Sequence = seq
-		sample.AgentVersion = version
-		resources.update(sample, started)
-		if err = channel.Send(sample); err != nil {
-			return err
-		}
-		receipt, err := channel.Recv()
-		if err != nil {
-			return err
-		}
-		if receipt.Sequence != seq {
-			return fmt.Errorf("invalid receipt")
-		}
-		timer.Stop()
-		*backoff = time.Second
-		if seq == 1 {
-			log.Printf("telemetry accepted, agent=%s helper=%s", version, sample.HelperVersion)
-		}
-		time.Sleep(time.Until(started.Add(30 * time.Second)))
-		timer.Reset(15 * time.Second)
-	}
-}
-
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "enroll" {
 		if err := enroll(os.Args[2]); err != nil {
@@ -145,13 +103,5 @@ func main() {
 		log.Fatal(err)
 	}
 	defer c.Close()
-	previous, _ := readCPU("/host")
-	time.Sleep(time.Second)
-	delay := time.Second
-	for {
-		err := stream(pb.NewTelemetryClient(c), cfg, &previous, &delay)
-		log.Printf("telemetry interrupted: %s", status.Code(err))
-		time.Sleep(delay + randv2.N(delay/2))
-		delay = min(30*time.Second, 2*delay)
-	}
+	run(pb.NewTelemetryClient(c), cfg)
 }
