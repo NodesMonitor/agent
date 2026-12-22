@@ -7,6 +7,8 @@ ExecStart=/opt/nodemonitor/bin/nodemonitor-helper
 Restart=on-failure
 RuntimeDirectory=nodemonitor
 RuntimeDirectoryMode=0755
+# Keep the directory inode bind-mounted read-only by Agent across service restarts.
+RuntimeDirectoryPreserve=yes
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
