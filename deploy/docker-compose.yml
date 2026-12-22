@@ -1,0 +1,18 @@
+name: nodemonitor-node
+services:
+  agent:
+    image: nodemonitor-agent:0.1.0
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - ./credentials.json:/config/credentials.json:ro
+      - ./ca.crt:/config/ca.crt:ro
+      - /run/nodemonitor:/run/nodemonitor:ro
+      - /proc/stat:/host/stat:ro
+      - /proc/meminfo:/host/meminfo:ro
+      - /proc/uptime:/host/uptime:ro
+    logging:
+      driver: local
+      options: {max-size: 5m, max-file: "2"}
