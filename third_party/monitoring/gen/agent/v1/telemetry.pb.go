@@ -604,13 +604,17 @@ func (x *DiskSample) GetDevices() []*Device {
 }
 
 type AgentUsage struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CpuPercent    *float64               `protobuf:"fixed64,1,opt,name=cpu_percent,json=cpuPercent,proto3,oneof" json:"cpu_percent,omitempty"` // Relative to one logical CPU
-	RssBytes      *uint64                `protobuf:"varint,2,opt,name=rss_bytes,json=rssBytes,proto3,oneof" json:"rss_bytes,omitempty"`
-	Traffic       *Counters              `protobuf:"bytes,3,opt,name=traffic,proto3" json:"traffic,omitempty"`
-	BufferBytes   *uint64                `protobuf:"varint,4,opt,name=buffer_bytes,json=bufferBytes,proto3,oneof" json:"buffer_bytes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	CpuPercent       *float64               `protobuf:"fixed64,1,opt,name=cpu_percent,json=cpuPercent,proto3,oneof" json:"cpu_percent,omitempty"` // Relative to one logical CPU
+	RssBytes         *uint64                `protobuf:"varint,2,opt,name=rss_bytes,json=rssBytes,proto3,oneof" json:"rss_bytes,omitempty"`
+	Traffic          *Counters              `protobuf:"bytes,3,opt,name=traffic,proto3" json:"traffic,omitempty"`
+	BufferBytes      *uint64                `protobuf:"varint,4,opt,name=buffer_bytes,json=bufferBytes,proto3,oneof" json:"buffer_bytes,omitempty"`
+	BufferLimitBytes *uint64                `protobuf:"varint,5,opt,name=buffer_limit_bytes,json=bufferLimitBytes,proto3,oneof" json:"buffer_limit_bytes,omitempty"`
+	BufferSamples    *uint64                `protobuf:"varint,6,opt,name=buffer_samples,json=bufferSamples,proto3,oneof" json:"buffer_samples,omitempty"`
+	DroppedSamples   *uint64                `protobuf:"varint,7,opt,name=dropped_samples,json=droppedSamples,proto3,oneof" json:"dropped_samples,omitempty"`
+	BufferWritable   *bool                  `protobuf:"varint,8,opt,name=buffer_writable,json=bufferWritable,proto3,oneof" json:"buffer_writable,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *AgentUsage) Reset() {
@@ -671,10 +675,39 @@ func (x *AgentUsage) GetBufferBytes() uint64 {
 	return 0
 }
 
+func (x *AgentUsage) GetBufferLimitBytes() uint64 {
+	if x != nil && x.BufferLimitBytes != nil {
+		return *x.BufferLimitBytes
+	}
+	return 0
+}
+
+func (x *AgentUsage) GetBufferSamples() uint64 {
+	if x != nil && x.BufferSamples != nil {
+		return *x.BufferSamples
+	}
+	return 0
+}
+
+func (x *AgentUsage) GetDroppedSamples() uint64 {
+	if x != nil && x.DroppedSamples != nil {
+		return *x.DroppedSamples
+	}
+	return 0
+}
+
+func (x *AgentUsage) GetBufferWritable() bool {
+	if x != nil && x.BufferWritable != nil {
+		return *x.BufferWritable
+	}
+	return false
+}
+
 type Receipt struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sequence      uint64                 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	Duplicate     bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
+	SessionId     string                 `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -721,6 +754,13 @@ func (x *Receipt) GetDuplicate() bool {
 		return x.Duplicate
 	}
 	return false
+}
+
+func (x *Receipt) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
 }
 
 var File_agent_v1_telemetry_proto protoreflect.FileDescriptor
@@ -804,21 +844,31 @@ const file_agent_v1_telemetry_proto_rawDesc = "" +
 	"DiskSample\x12(\n" +
 	"\x10measured_unix_ms\x18\x01 \x01(\x03R\x0emeasuredUnixMs\x126\n" +
 	"\vfilesystems\x18\x02 \x03(\v2\x14.agent.v1.FilesystemR\vfilesystems\x12*\n" +
-	"\adevices\x18\x03 \x03(\v2\x10.agent.v1.DeviceR\adevices\"\xd9\x01\n" +
+	"\adevices\x18\x03 \x03(\v2\x10.agent.v1.DeviceR\adevices\"\xe6\x03\n" +
 	"\n" +
 	"AgentUsage\x12$\n" +
 	"\vcpu_percent\x18\x01 \x01(\x01H\x00R\n" +
 	"cpuPercent\x88\x01\x01\x12 \n" +
 	"\trss_bytes\x18\x02 \x01(\x04H\x01R\brssBytes\x88\x01\x01\x12,\n" +
 	"\atraffic\x18\x03 \x01(\v2\x12.agent.v1.CountersR\atraffic\x12&\n" +
-	"\fbuffer_bytes\x18\x04 \x01(\x04H\x02R\vbufferBytes\x88\x01\x01B\x0e\n" +
+	"\fbuffer_bytes\x18\x04 \x01(\x04H\x02R\vbufferBytes\x88\x01\x01\x121\n" +
+	"\x12buffer_limit_bytes\x18\x05 \x01(\x04H\x03R\x10bufferLimitBytes\x88\x01\x01\x12*\n" +
+	"\x0ebuffer_samples\x18\x06 \x01(\x04H\x04R\rbufferSamples\x88\x01\x01\x12,\n" +
+	"\x0fdropped_samples\x18\a \x01(\x04H\x05R\x0edroppedSamples\x88\x01\x01\x12,\n" +
+	"\x0fbuffer_writable\x18\b \x01(\bH\x06R\x0ebufferWritable\x88\x01\x01B\x0e\n" +
 	"\f_cpu_percentB\f\n" +
 	"\n" +
 	"_rss_bytesB\x0f\n" +
-	"\r_buffer_bytes\"C\n" +
+	"\r_buffer_bytesB\x15\n" +
+	"\x13_buffer_limit_bytesB\x11\n" +
+	"\x0f_buffer_samplesB\x12\n" +
+	"\x10_dropped_samplesB\x12\n" +
+	"\x10_buffer_writable\"b\n" +
 	"\aReceipt\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x1c\n" +
-	"\tduplicate\x18\x02 \x01(\bR\tduplicate2y\n" +
+	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId2y\n" +
 	"\tTelemetry\x128\n" +
 	"\bRegister\x12\x15.common.v1.Enrollment\x1a\x15.common.v1.Credential\x122\n" +
 	"\aConnect\x12\x10.agent.v1.Sample\x1a\x11.agent.v1.Receipt(\x010\x01B9Z7github.com/NodesMonitor/monitoring/gen/agent/v1;agentv1b\x06proto3"
