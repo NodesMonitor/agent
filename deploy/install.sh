@@ -30,12 +30,20 @@ if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; t
 fi
 systemctl start docker
 docker compose version
-docker build --network=none -t nodemonitor-agent:0.1.0 .
+docker build --network=none -t nodemonitor-agent:0.2.0 .
 root=/opt/nodemonitor
 install -d -m 0700 "$root" "$root/bin" "$root/data" "$root/backups"
+if [[ -f $root/docker-compose.yml ]] && ! cmp -s docker-compose.yml "$root/docker-compose.yml"; then
+  # Only migrate the unmodified 0.1.0 template. Preserve local overrides.
+  if [[ $(sha256sum "$root/docker-compose.yml" | cut -d' ' -f1) != bd7fae42695ea489259e99a859822e599ee2d0ac12988a8b3f4f60b8849545c6 ]]; then
+    echo 'Локальный docker-compose.yml изменён. Сверьте его с шаблоном комплекта перед обновлением.' >&2
+    exit 1
+  fi
+  install -m 0600 "$root/docker-compose.yml" "$root/backups/docker-compose-0.1.0.yml"
+fi
+install -m 0600 docker-compose.yml "$root/"
 install -m 0755 helper "$root/bin/nodemonitor-helper"
 install -m 0644 nodemonitor-helper.service /etc/systemd/system/nodemonitor-helper.service
-if [[ ! -e $root/docker-compose.yml ]]; then install -m 0600 docker-compose.yml "$root/"; fi
 if [[ ! -e $root/ca.crt ]]; then
   if [[ -s ca.crt ]]; then
     install -m 0644 ca.crt "$root/"
@@ -44,7 +52,8 @@ if [[ ! -e $root/ca.crt ]]; then
   fi
 fi
 systemctl daemon-reload
-systemctl enable --now nodemonitor-helper.service
+systemctl enable nodemonitor-helper.service
+systemctl restart nodemonitor-helper.service
 systemctl is-active --quiet nodemonitor-helper.service
 echo 'Helper запущен.'
 if [[ ! -s $root/credentials.json ]]; then
@@ -57,5 +66,5 @@ fi
 chown 65532:65532 "$root/credentials.json"
 chmod 0400 "$root/credentials.json"
 cd "$root"
-docker compose up -d
-echo 'Agent 0.1.0 запущен. Проверьте первый сигнал в панели.'
+docker compose up -d --force-recreate agent
+echo 'Agent 0.2.0 запущен. Проверьте первый сигнал в панели.'
