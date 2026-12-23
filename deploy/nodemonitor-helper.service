@@ -12,6 +12,7 @@ RuntimeDirectoryPreserve=yes
 UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
+ReadWritePaths=/opt/nodemonitor/updates
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

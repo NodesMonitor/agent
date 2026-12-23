@@ -1,7 +1,7 @@
 name: nodemonitor-node
 services:
   agent:
-    image: nodemonitor-agent:0.3.0
+    image: nodemonitor-agent:0.4.0
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

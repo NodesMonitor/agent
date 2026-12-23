@@ -1,0 +1,16 @@
+[Unit]
+Description=NodeMonitor single update and recovery
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+Environment=DOCKER_BUILDKIT=0
+ExecStart=/opt/nodemonitor/backups/guard apply
+ExecStopPost=/opt/nodemonitor/backups/guard recover
+TimeoutStartSec=270
+TimeoutStopSec=75
+
+[Install]
+WantedBy=multi-user.target

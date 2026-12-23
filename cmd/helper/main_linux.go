@@ -9,6 +9,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -26,19 +27,38 @@ func handle(c *net.UnixConn) {
 	if err != nil || peer == nil || peer.Uid != 65532 {
 		return
 	}
-	cmd, err := bufio.NewReader(io.LimitReader(c, 32)).ReadString('\n')
+	cmd, err := bufio.NewReader(io.LimitReader(c, 1024)).ReadString('\n')
 	if err != nil {
 		return
 	}
 	switch cmd {
 	case "status\n":
-		json.NewEncoder(c).Encode(host.Status{Version: host.Version, Status: "ready", System: system(), Load: host.Load(read("/proc/loadavg")), Interfaces: interfaces()})
+		status := host.Status{Version: host.Version, Status: "ready", System: system(), Load: host.Load(read("/proc/loadavg")), Interfaces: interfaces()}
+		updateStatus(&status)
+		json.NewEncoder(c).Encode(status)
 	case "disks\n":
 		json.NewEncoder(c).Encode(disks())
+	default:
+		json.NewEncoder(c).Encode(dispatch(strings.TrimSuffix(cmd, "\n")))
 	}
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		var err error
+		switch os.Args[1] {
+		case "configure":
+			err = configure()
+		case "apply", "recover":
+			err = worker(os.Args[1] == "recover")
+		default:
+			os.Exit(2)
+		}
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := os.Remove(socket); err != nil && !os.IsNotExist(err) {
 		log.Fatal(err)
 	}
