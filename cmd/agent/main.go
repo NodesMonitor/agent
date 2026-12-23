@@ -82,6 +82,11 @@ func enroll(endpoint string) error {
 	return os.Rename("credentials.tmp", "credentials.json")
 }
 
+func sameRegistration(cfg config, endpoint, token string) bool {
+	node, secret, ok := strings.Cut(strings.TrimSpace(token), ".")
+	return ok && node != "" && secret != "" && cfg.Key != "" && cfg.Node == node && cfg.Endpoint == endpoint
+}
+
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "enroll" {
 		if err := enroll(os.Args[2]); err != nil {
@@ -98,6 +103,13 @@ func main() {
 		log.Fatal("invalid credentials")
 	}
 	file.Close()
+	if len(os.Args) == 3 && os.Args[1] == "matches" {
+		token, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil || !sameRegistration(cfg, os.Args[2], token) {
+			log.Fatal("existing node or endpoint differs")
+		}
+		return
+	}
 	c, err := connect(cfg.Endpoint)
 	if err != nil {
 		log.Fatal(err)
