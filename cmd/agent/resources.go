@@ -57,6 +57,7 @@ func (c *collector) update(s *pb.Sample, now time.Time) {
 	var status host.Status
 	if query("status", &status) {
 		s.HelperVersion = status.Version
+		s.UpdateArch, s.UpdateResult = status.UpdateArch, status.UpdateResult
 		s.LoadAverage = status.Load
 		s.Interfaces = status.Interfaces
 		if !proto.Equal(status.System, c.system) {

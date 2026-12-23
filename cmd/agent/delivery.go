@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -80,10 +81,25 @@ func (c *channel) attempt(s *pb.Sample, timeout time.Duration) (err error) {
 	if ack.GetSequence() != s.Sequence || ack.GetSessionId() != s.SessionId {
 		return errors.New("receipt identity mismatch")
 	}
+	if !s.Historical && !ack.Duplicate && s.UpdateArch != "" {
+		acknowledgeUpdate(s, ack, query)
+	}
 	if opening {
 		log.Printf("telemetry accepted, agent=%s helper=%s", version, s.HelperVersion)
 	}
 	return nil
+}
+
+func acknowledgeUpdate(s *pb.Sample, ack *pb.Receipt, call func(string, any) bool) {
+	var accepted bool
+	if result := s.UpdateResult; result != nil && (result.Stage == "applying" || result.Stage == "verifying") {
+		data, _ := json.Marshal([]string{s.NodeId, result.Id, s.AgentVersion, s.HelperVersion})
+		call("confirm "+string(data), &accepted)
+	}
+	if j := ack.UpdateJob; j != nil && j.NodeId == s.NodeId && j.Id != "" && (j.Component == "agent" || j.Component == "helper") && s.UpdateResult.GetId() != j.Id {
+		data, _ := json.Marshal(j)
+		call("update "+string(data), &accepted)
+	}
 }
 
 type delivery struct {

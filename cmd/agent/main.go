@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const version = host.Version
+var version = host.Version
 
 type config struct {
 	Endpoint string

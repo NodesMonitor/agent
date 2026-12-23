@@ -9,16 +9,19 @@ import (
 	"unicode/utf8"
 
 	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
+	common "github.com/NodesMonitor/monitoring/gen/common/v1"
 )
 
-const Version = "0.3.0"
+var Version = "0.4.0"
 
 type Status struct {
-	Version    string
-	Status     string
-	System     *pb.SystemInfo
-	Load       []float64
-	Interfaces []*pb.Interface
+	UpdateArch   string
+	UpdateResult *common.UpdateResult
+	Version      string
+	Status       string
+	System       *pb.SystemInfo
+	Load         []float64
+	Interfaces   []*pb.Interface
 }
 
 func Label(s string, max int) string {
