@@ -36,7 +36,10 @@ func build(binary []byte, version string) bool {
 	}
 	defer os.RemoveAll(dir)
 	const dockerfile = "FROM scratch\nCOPY agent /agent\nUSER 65532:65532\nWORKDIR /config\nENTRYPOINT [\"/agent\"]\n"
-	return os.WriteFile(dir+"/agent", binary, 0755) == nil && os.WriteFile(dir+"/Dockerfile", []byte(dockerfile), 0600) == nil && run(60*time.Second, "docker", "build", "--network=none", "-t", "nodemonitor-agent:"+version, dir)
+	// systemd starts us with umask 0077. COPY must preserve execute access for UID 65532.
+	return atomicWrite(dir+"/agent", binary, 0755) == nil &&
+		os.WriteFile(dir+"/Dockerfile", []byte(dockerfile), 0600) == nil &&
+		run(60*time.Second, "docker", "build", "--network=none", "-t", "nodemonitor-agent:"+version, dir)
 }
 func (op *operation) paths() (string, string, os.FileMode) {
 	if op.Job.Component == "agent" {

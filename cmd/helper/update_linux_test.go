@@ -12,6 +12,17 @@ import (
 	common "github.com/NodesMonitor/monitoring/gen/common/v1"
 )
 
+func TestContainerExecutablePermissions(t *testing.T) {
+	path := t.TempDir() + "/agent"
+	if err := atomicWrite(path, []byte("fixture"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0755 {
+		t.Fatal("agent must be executable by the unprivileged user")
+	}
+}
+
 func TestPackageBindsTargetAndPayload(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
