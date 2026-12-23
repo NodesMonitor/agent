@@ -42,6 +42,8 @@ type Sample struct {
 	Interfaces     []*Interface           `protobuf:"bytes,16,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	Disks          *DiskSample            `protobuf:"bytes,17,opt,name=disks,proto3" json:"disks,omitempty"` // Every 60 seconds
 	AgentUsage     *AgentUsage            `protobuf:"bytes,18,opt,name=agent_usage,json=agentUsage,proto3" json:"agent_usage,omitempty"`
+	UpdateArch     string                 `protobuf:"bytes,19,opt,name=update_arch,json=updateArch,proto3" json:"update_arch,omitempty"` // Empty until the trusted Helper is provisioned.
+	UpdateResult   *v1.UpdateResult       `protobuf:"bytes,20,opt,name=update_result,json=updateResult,proto3" json:"update_result,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -198,6 +200,20 @@ func (x *Sample) GetDisks() *DiskSample {
 func (x *Sample) GetAgentUsage() *AgentUsage {
 	if x != nil {
 		return x.AgentUsage
+	}
+	return nil
+}
+
+func (x *Sample) GetUpdateArch() string {
+	if x != nil {
+		return x.UpdateArch
+	}
+	return ""
+}
+
+func (x *Sample) GetUpdateResult() *v1.UpdateResult {
+	if x != nil {
+		return x.UpdateResult
 	}
 	return nil
 }
@@ -708,6 +724,7 @@ type Receipt struct {
 	Sequence      uint64                 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
 	Duplicate     bool                   `protobuf:"varint,2,opt,name=duplicate,proto3" json:"duplicate,omitempty"`
 	SessionId     string                 `protobuf:"bytes,3,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	UpdateJob     *v1.UpdateJob          `protobuf:"bytes,4,opt,name=update_job,json=updateJob,proto3" json:"update_job,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -763,11 +780,18 @@ func (x *Receipt) GetSessionId() string {
 	return ""
 }
 
+func (x *Receipt) GetUpdateJob() *v1.UpdateJob {
+	if x != nil {
+		return x.UpdateJob
+	}
+	return nil
+}
+
 var File_agent_v1_telemetry_proto protoreflect.FileDescriptor
 
 const file_agent_v1_telemetry_proto_rawDesc = "" +
 	"\n" +
-	"\x18agent/v1/telemetry.proto\x12\bagent.v1\x1a\x18common/v1/identity.proto\"\xd4\x06\n" +
+	"\x18agent/v1/telemetry.proto\x12\bagent.v1\x1a\x18common/v1/identity.proto\x1a\x16common/v1/update.proto\"\xb3\a\n" +
 	"\x06Sample\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1d\n" +
 	"\n" +
@@ -794,7 +818,10 @@ const file_agent_v1_telemetry_proto_rawDesc = "" +
 	"interfaces\x12*\n" +
 	"\x05disks\x18\x11 \x01(\v2\x14.agent.v1.DiskSampleR\x05disks\x125\n" +
 	"\vagent_usage\x18\x12 \x01(\v2\x14.agent.v1.AgentUsageR\n" +
-	"agentUsageB\x0e\n" +
+	"agentUsage\x12\x1f\n" +
+	"\vupdate_arch\x18\x13 \x01(\tR\n" +
+	"updateArch\x12<\n" +
+	"\rupdate_result\x18\x14 \x01(\v2\x17.common.v1.UpdateResultR\fupdateResultB\x0e\n" +
 	"\f_cpu_percentB\x11\n" +
 	"\x0f_ram_used_bytesB\x12\n" +
 	"\x10_ram_total_bytesB\x11\n" +
@@ -863,12 +890,14 @@ const file_agent_v1_telemetry_proto_rawDesc = "" +
 	"\x13_buffer_limit_bytesB\x11\n" +
 	"\x0f_buffer_samplesB\x12\n" +
 	"\x10_dropped_samplesB\x12\n" +
-	"\x10_buffer_writable\"b\n" +
+	"\x10_buffer_writable\"\x97\x01\n" +
 	"\aReceipt\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x1c\n" +
 	"\tduplicate\x18\x02 \x01(\bR\tduplicate\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x03 \x01(\tR\tsessionId2y\n" +
+	"session_id\x18\x03 \x01(\tR\tsessionId\x123\n" +
+	"\n" +
+	"update_job\x18\x04 \x01(\v2\x14.common.v1.UpdateJobR\tupdateJob2y\n" +
 	"\tTelemetry\x128\n" +
 	"\bRegister\x12\x15.common.v1.Enrollment\x1a\x15.common.v1.Credential\x122\n" +
 	"\aConnect\x12\x10.agent.v1.Sample\x1a\x11.agent.v1.Receipt(\x010\x01B9Z7github.com/NodesMonitor/monitoring/gen/agent/v1;agentv1b\x06proto3"
@@ -887,37 +916,41 @@ func file_agent_v1_telemetry_proto_rawDescGZIP() []byte {
 
 var file_agent_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_agent_v1_telemetry_proto_goTypes = []any{
-	(*Sample)(nil),        // 0: agent.v1.Sample
-	(*SystemInfo)(nil),    // 1: agent.v1.SystemInfo
-	(*Counters)(nil),      // 2: agent.v1.Counters
-	(*Interface)(nil),     // 3: agent.v1.Interface
-	(*Filesystem)(nil),    // 4: agent.v1.Filesystem
-	(*Device)(nil),        // 5: agent.v1.Device
-	(*DiskSample)(nil),    // 6: agent.v1.DiskSample
-	(*AgentUsage)(nil),    // 7: agent.v1.AgentUsage
-	(*Receipt)(nil),       // 8: agent.v1.Receipt
-	(*v1.Enrollment)(nil), // 9: common.v1.Enrollment
-	(*v1.Credential)(nil), // 10: common.v1.Credential
+	(*Sample)(nil),          // 0: agent.v1.Sample
+	(*SystemInfo)(nil),      // 1: agent.v1.SystemInfo
+	(*Counters)(nil),        // 2: agent.v1.Counters
+	(*Interface)(nil),       // 3: agent.v1.Interface
+	(*Filesystem)(nil),      // 4: agent.v1.Filesystem
+	(*Device)(nil),          // 5: agent.v1.Device
+	(*DiskSample)(nil),      // 6: agent.v1.DiskSample
+	(*AgentUsage)(nil),      // 7: agent.v1.AgentUsage
+	(*Receipt)(nil),         // 8: agent.v1.Receipt
+	(*v1.UpdateResult)(nil), // 9: common.v1.UpdateResult
+	(*v1.UpdateJob)(nil),    // 10: common.v1.UpdateJob
+	(*v1.Enrollment)(nil),   // 11: common.v1.Enrollment
+	(*v1.Credential)(nil),   // 12: common.v1.Credential
 }
 var file_agent_v1_telemetry_proto_depIdxs = []int32{
 	1,  // 0: agent.v1.Sample.system:type_name -> agent.v1.SystemInfo
 	3,  // 1: agent.v1.Sample.interfaces:type_name -> agent.v1.Interface
 	6,  // 2: agent.v1.Sample.disks:type_name -> agent.v1.DiskSample
 	7,  // 3: agent.v1.Sample.agent_usage:type_name -> agent.v1.AgentUsage
-	2,  // 4: agent.v1.Interface.traffic:type_name -> agent.v1.Counters
-	2,  // 5: agent.v1.Device.io:type_name -> agent.v1.Counters
-	4,  // 6: agent.v1.DiskSample.filesystems:type_name -> agent.v1.Filesystem
-	5,  // 7: agent.v1.DiskSample.devices:type_name -> agent.v1.Device
-	2,  // 8: agent.v1.AgentUsage.traffic:type_name -> agent.v1.Counters
-	9,  // 9: agent.v1.Telemetry.Register:input_type -> common.v1.Enrollment
-	0,  // 10: agent.v1.Telemetry.Connect:input_type -> agent.v1.Sample
-	10, // 11: agent.v1.Telemetry.Register:output_type -> common.v1.Credential
-	8,  // 12: agent.v1.Telemetry.Connect:output_type -> agent.v1.Receipt
-	11, // [11:13] is the sub-list for method output_type
-	9,  // [9:11] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	9,  // 4: agent.v1.Sample.update_result:type_name -> common.v1.UpdateResult
+	2,  // 5: agent.v1.Interface.traffic:type_name -> agent.v1.Counters
+	2,  // 6: agent.v1.Device.io:type_name -> agent.v1.Counters
+	4,  // 7: agent.v1.DiskSample.filesystems:type_name -> agent.v1.Filesystem
+	5,  // 8: agent.v1.DiskSample.devices:type_name -> agent.v1.Device
+	2,  // 9: agent.v1.AgentUsage.traffic:type_name -> agent.v1.Counters
+	10, // 10: agent.v1.Receipt.update_job:type_name -> common.v1.UpdateJob
+	11, // 11: agent.v1.Telemetry.Register:input_type -> common.v1.Enrollment
+	0,  // 12: agent.v1.Telemetry.Connect:input_type -> agent.v1.Sample
+	12, // 13: agent.v1.Telemetry.Register:output_type -> common.v1.Credential
+	8,  // 14: agent.v1.Telemetry.Connect:output_type -> agent.v1.Receipt
+	13, // [13:15] is the sub-list for method output_type
+	11, // [11:13] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_agent_v1_telemetry_proto_init() }
