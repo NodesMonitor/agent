@@ -12,7 +12,7 @@ import (
 	common "github.com/NodesMonitor/monitoring/gen/common/v1"
 )
 
-var Version = "0.4.1"
+var Version = "0.4.2"
 
 type Status struct {
 	UpdateArch   string
