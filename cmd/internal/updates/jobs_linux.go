@@ -1,68 +1,25 @@
-package main
+package updates
 
 import (
 	"encoding/json"
 	"errors"
-	"github.com/NodesMonitor/agent/cmd/internal/host"
-	common "github.com/NodesMonitor/monitoring/gen/common/v1"
 	"net"
 	"os"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"time"
-)
 
-const root = "/opt/nodemonitor/"
-const stateDir = root + "updates/"
-const current = stateDir + "current.json"
+	"github.com/NodesMonitor/agent/cmd/internal/host"
+	"github.com/NodesMonitor/agent/cmd/internal/release"
+	common "github.com/NodesMonitor/monitoring/gen/common/v1"
+)
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 
 type nodeConfig struct{ Node, Endpoint string }
-type operation struct {
-	HelperVersion string
-	Job           *common.UpdateJob
-	Result        *common.UpdateResult
-}
 
-func atomicWrite(path string, data []byte, mode os.FileMode) error {
-	dir, err := os.Open(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	f, err := os.CreateTemp(dir.Name(), ".nm-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(data); err == nil {
-		err = f.Chmod(mode)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	if closeErr := f.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
-	if err != nil {
-		return err
-	}
-	return dir.Sync()
-}
-func readJSON(path string, dst any) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(b, dst)
-}
-func configure() error {
+func Configure() error {
 	var cfg nodeConfig
 	if err := readJSON(root+"credentials.json", &cfg); err != nil {
 		return err
@@ -74,23 +31,14 @@ func configure() error {
 	data, _ := json.Marshal(cfg)
 	return atomicWrite(root+"node.json", data, 0600)
 }
+
 func config() (cfg nodeConfig, ok bool) {
 	key, err := os.ReadFile(root + "release.pub")
 	ok = err == nil && len(key) == 32 && readJSON(root+"node.json", &cfg) == nil && uuidPattern.MatchString(cfg.Node)
 	return cfg, ok
 }
-func (op *operation) active() bool {
-	return op.Result != nil && op.Result.Stage != "failed" && op.Result.Stage != "succeeded"
-}
-func (op *operation) save(stage, reason string, rolled bool) error {
-	op.Result = &common.UpdateResult{Id: op.Job.Id, Stage: stage, Reason: reason, RolledBack: rolled}
-	data, err := json.Marshal(op)
-	if err != nil {
-		return err
-	}
-	return atomicWrite(current, data, 0600)
-}
-func updateStatus(status *host.Status) {
+
+func UpdateStatus(status *host.Status) {
 	if _, ok := config(); ok {
 		status.UpdateArch = runtime.GOARCH
 	}
@@ -99,9 +47,11 @@ func updateStatus(status *host.Status) {
 		status.UpdateResult = op.Result
 	}
 }
+
 func validJob(j *common.UpdateJob, node string) bool {
-	return j != nil && j.NodeId == node && uuidPattern.MatchString(j.Id) && versionPattern.MatchString(j.Version) && (j.Component == "agent" || j.Component == "helper")
+	return j != nil && j.NodeId == node && uuidPattern.MatchString(j.Id) && release.ValidVersion(j.Version) && (j.Component == "agent" || j.Component == "helper")
 }
+
 func (op *operation) confirmedBy(v []string) bool {
 	if len(v) != 4 || !op.active() || v[0] != op.Job.NodeId || v[1] != op.Job.Id || (op.Result.Stage != "applying" && op.Result.Stage != "verifying") {
 		return false
@@ -111,7 +61,8 @@ func (op *operation) confirmedBy(v []string) bool {
 	}
 	return v[3] == op.Job.Version && host.Version == op.Job.Version
 }
-func dispatch(line string) bool {
+
+func Dispatch(line string) bool {
 	cfg, ok := config()
 	if !ok {
 		return false

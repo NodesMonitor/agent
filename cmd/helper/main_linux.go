@@ -3,14 +3,16 @@ package main
 import (
 	"bufio"
 	"encoding/json"
-	"github.com/NodesMonitor/agent/cmd/internal/host"
-	"golang.org/x/sys/unix"
 	"io"
 	"log"
 	"net"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/NodesMonitor/agent/cmd/internal/host"
+	"github.com/NodesMonitor/agent/cmd/internal/updates"
+	"golang.org/x/sys/unix"
 )
 
 const socket = "/run/nodemonitor/helper.sock"
@@ -34,12 +36,12 @@ func handle(c *net.UnixConn) {
 	switch cmd {
 	case "status\n":
 		status := host.Status{Version: host.Version, Status: "ready", System: system(), Load: host.Load(read("/proc/loadavg")), Interfaces: interfaces()}
-		updateStatus(&status)
+		updates.UpdateStatus(&status)
 		json.NewEncoder(c).Encode(status)
 	case "disks\n":
 		json.NewEncoder(c).Encode(disks())
 	default:
-		json.NewEncoder(c).Encode(dispatch(strings.TrimSuffix(cmd, "\n")))
+		json.NewEncoder(c).Encode(updates.Dispatch(strings.TrimSuffix(cmd, "\n")))
 	}
 }
 
@@ -48,9 +50,9 @@ func main() {
 		var err error
 		switch os.Args[1] {
 		case "configure":
-			err = configure()
+			err = updates.Configure()
 		case "apply", "recover":
-			err = worker(os.Args[1] == "recover")
+			err = updates.Run(os.Args[1] == "recover")
 		default:
 			os.Exit(2)
 		}
