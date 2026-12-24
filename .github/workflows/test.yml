@@ -1,0 +1,29 @@
+name: Agent and Helper
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and vet the standalone Go module
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -w /src golang:1.27.4-alpine \
+            sh -ec 'go test -count=1 ./... && go vet ./...'
+      - name: Build and verify Linux bundles
+        run: |
+          for arch in amd64 arm64; do
+            dest="$RUNNER_TEMP/nodemonitor-$arch"
+            docker buildx build --platform "linux/$arch" --target bundle \
+              --output "type=local,dest=$dest" .
+            (cd "$dest" && sha256sum --check SHA256SUMS && bash -n install.sh)
+            case "$arch" in
+              amd64) machine='x86-64' ;;
+              arm64) machine='ARM aarch64' ;;
+            esac
+            for binary in agent helper; do
+              file "$dest/$binary" | grep -F "$machine"
+            done
+          done
