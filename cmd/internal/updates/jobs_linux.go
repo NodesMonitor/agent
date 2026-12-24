@@ -62,6 +62,21 @@ func (op *operation) confirmedBy(v []string) bool {
 	return v[3] == op.Job.Version && host.Version == op.Job.Version
 }
 
+// Inspect exact duplicates before the busy check. A delayed delivery of a
+// completed job must not start work or disturb an unrelated active job.
+func (op *operation) replay(dir string, job *common.UpdateJob) (known, accepted bool) {
+	previous := op
+	if op.Job.GetId() != job.Id {
+		previous = new(operation)
+		if err := readJSON(dir+job.Id+".json", previous); err != nil {
+			return !os.IsNotExist(err), false
+		}
+	}
+	old := previous.Job
+	return true, old != nil && old.Id == job.Id && old.NodeId == job.NodeId &&
+		old.Component == job.Component && old.Version == job.Version
+}
+
 func Dispatch(line string) bool {
 	cfg, ok := config()
 	if !ok {
@@ -84,14 +99,11 @@ func Dispatch(line string) bool {
 		if json.Unmarshal([]byte(body), &j) != nil || !validJob(&j, cfg.Node) {
 			return false
 		}
-		if op.Job.GetId() == j.Id {
-			return true
+		if known, accepted := op.replay(stateDir, &j); known {
+			return accepted
 		}
 		if op.active() {
 			return false
-		}
-		if _, err := os.Stat(stateDir + j.Id + ".json"); !os.IsNotExist(err) {
-			return err == nil
 		}
 		if op.Job != nil {
 			data, _ := json.Marshal(op)

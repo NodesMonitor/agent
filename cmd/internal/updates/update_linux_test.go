@@ -1,6 +1,7 @@
 package updates
 
 import (
+	"encoding/json"
 	"os"
 	"testing"
 
@@ -41,5 +42,29 @@ func TestUpdateScopeAndConfirmation(t *testing.T) {
 	op.Result.Stage = "failed"
 	if op.active() {
 		t.Fatal("terminal job")
+	}
+}
+
+func TestReplayMatchesStoredTarget(t *testing.T) {
+	dir := t.TempDir() + "/"
+	job := &common.UpdateJob{Id: "00000000-0000-0000-0000-000000000001", NodeId: "local", Version: "0.4.2", Component: "helper"}
+	active := operation{Job: job, Result: &common.UpdateResult{Stage: "verifying"}}
+	if known, ok := active.replay(dir, job); !known || !ok {
+		t.Fatal("current delivery")
+	}
+	archived := &common.UpdateJob{Id: "00000000-0000-0000-0000-000000000002", NodeId: "local", Version: "0.4.1", Component: "agent"}
+	if known, _ := active.replay(dir, archived); known {
+		t.Fatal("unknown id")
+	}
+	saved, _ := json.Marshal(operation{Job: archived, Result: &common.UpdateResult{Stage: "succeeded"}})
+	if err := os.WriteFile(dir+archived.Id+".json", saved, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if known, ok := active.replay(dir, archived); !known || !ok || !active.active() {
+		t.Fatal("archived delivery")
+	}
+	archived.Version = "0.5.0"
+	if known, ok := active.replay(dir, archived); !known || ok {
+		t.Fatal("changed target")
 	}
 }
