@@ -10,6 +10,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/NodesMonitor/agent/cmd/internal/collector"
 	"github.com/NodesMonitor/agent/cmd/internal/spool"
 	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 	"google.golang.org/grpc"
@@ -197,20 +198,15 @@ func run(client pb.TelemetryClient, cfg config) {
 	transport := channel{client: client, key: cfg.Key}
 	defer transport.close()
 	d := delivery{dir: "/queue", exchange: transport.exchange}
-	var resources collector
-	previous, _ := readCPU("/host")
+	resources := collector.New("/host", query)
 	time.Sleep(time.Second)
 	// The sampling clock and session survive network and server failures.
 	for seq := uint64(1); ; seq++ {
 		started := time.Now()
 		next := started.Add(cadence)
-		sample := collect("/host", &previous)
+		sample := resources.Sample(started, transport.stream == nil)
 		sample.NodeId, sample.SessionId, sample.Sequence = cfg.Node, id, seq
 		sample.AgentVersion = version
-		if transport.stream == nil {
-			resources.system = nil
-		}
-		resources.update(sample, started)
 		if err := d.deliver(sample, next); err != nil {
 			log.Printf("telemetry delivery interrupted: %s", status.Code(err))
 		}

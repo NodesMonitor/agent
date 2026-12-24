@@ -1,8 +1,9 @@
-package main
+package collector
 
 import (
-	"golang.org/x/sys/unix"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func processTime() *time.Duration {

@@ -1,13 +1,14 @@
-package main
+package collector
 
 import (
 	"fmt"
-	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 	"math"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 )
 
 type cpuTime struct{ total, idle uint64 }

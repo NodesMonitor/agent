@@ -1,10 +1,7 @@
-package main
+package collector
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
-	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -14,19 +11,6 @@ import (
 	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 	"google.golang.org/protobuf/proto"
 )
-
-func query(command string, result any) bool {
-	conn, err := net.DialTimeout("unix", "/run/nodemonitor/helper.sock", time.Second)
-	if err != nil {
-		return false
-	}
-	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(2 * time.Second))
-	if _, err = fmt.Fprintln(conn, command); err != nil {
-		return false
-	}
-	return json.NewDecoder(io.LimitReader(conn, 256<<10)).Decode(result) == nil
-}
 
 type readings struct {
 	at     time.Time
@@ -47,15 +31,28 @@ func (r *readings) advance(now time.Time, current map[string]*pb.Counters) {
 	r.at, r.values = now, current
 }
 
-type collector struct {
+type Collector struct {
+	root                    string
+	previous                cpuTime
+	query                   func(string, any) bool
 	system                  *pb.SystemInfo
 	network, disks, process readings
 	cpu                     *time.Duration
 }
 
-func (c *collector) update(s *pb.Sample, now time.Time) {
+func New(root string, query func(string, any) bool) *Collector {
+	previous, _ := readCPU(root)
+	return &Collector{root: root, previous: previous, query: query}
+}
+
+// Sample resends inventory after a reconnect, without resetting counter baselines.
+func (c *Collector) Sample(now time.Time, reconnect bool) *pb.Sample {
+	s := collect(c.root, &c.previous)
+	if reconnect {
+		c.system = nil
+	}
 	var status host.Status
-	if query("status", &status) {
+	if c.query("status", &status) {
 		s.HelperVersion = status.Version
 		s.UpdateArch, s.UpdateResult = status.UpdateArch, status.UpdateResult
 		s.LoadAverage = status.Load
@@ -72,7 +69,7 @@ func (c *collector) update(s *pb.Sample, now time.Time) {
 	c.network.advance(time.Now(), network)
 	if c.diskDue(now) {
 		d := &pb.DiskSample{}
-		if !query("disks", d) {
+		if !c.query("disks", d) {
 			d = &pb.DiskSample{MeasuredUnixMs: now.UnixMilli()}
 		}
 		disks := map[string]*pb.Counters{}
@@ -83,14 +80,15 @@ func (c *collector) update(s *pb.Sample, now time.Time) {
 		s.Disks = d
 	}
 	s.AgentUsage = c.usage(time.Now())
+	return s
 }
 
-func (c *collector) diskDue(now time.Time) bool {
+func (c *Collector) diskDue(now time.Time) bool {
 	// Allow scheduling jitter between two 30 second timer ticks.
 	return c.disks.at.IsZero() || now.Sub(c.disks.at) >= 59*time.Second
 }
 
-func (c *collector) usage(now time.Time) *pb.AgentUsage {
+func (c *Collector) usage(now time.Time) *pb.AgentUsage {
 	usage := &pb.AgentUsage{}
 	if data, err := os.ReadFile("/proc/self/status"); err == nil {
 		for _, line := range strings.Split(string(data), "\n") {

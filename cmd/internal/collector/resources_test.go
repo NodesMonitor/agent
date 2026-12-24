@@ -1,10 +1,11 @@
-package main
+package collector
 
 import (
-	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 	"os"
 	"testing"
 	"time"
+
+	pb "github.com/NodesMonitor/monitoring/gen/agent/v1"
 )
 
 func TestSwap(t *testing.T) {
@@ -31,7 +32,7 @@ func TestSwap(t *testing.T) {
 
 func TestCounterIntervals(t *testing.T) {
 	start := time.Now()
-	var c collector
+	var c Collector
 	advance := func(sec int, name string, in, out uint64) *pb.Counters {
 		v := &pb.Counters{InputBytes: &in, OutputBytes: &out}
 		c.network.advance(start.Add(time.Duration(sec)*time.Second), map[string]*pb.Counters{name: v})
