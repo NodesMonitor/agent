@@ -13,6 +13,21 @@ exec 9>/run/nodemonitor-install.lock
 flock -n 9 || exit 1
 root=/opt/nodemonitor
 binary=$PWD/agent
+if [[ ${2:-} == --rotate ]]; then
+  [[ -s $root/credentials.json && -f $root/node.json ]] || { echo 'Сначала установите Agent.' >&2; exit 1; }
+  if [[ -t 0 ]]; then read -rsp 'Одноразовый токен: ' token; echo; else IFS= read -rs token; fi
+  [[ $token =~ ^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$ ]] || exit 1
+  cd "$root"
+  "$binary" matches "$endpoint" <<<"$token"
+  docker compose config --quiet
+  "$binary" enroll "$endpoint" <<<"$token"
+  unset token
+  chown 65532:65532 credentials.json
+  chmod 0400 credentials.json
+  docker compose up -d --force-recreate --pull never agent
+  echo 'Новый ключ сохранён. Проверьте подключение в панели.'
+  exit 0
+fi
 if [[ ${2:-} == --stdin ]]; then
   IFS= read -rs token
   [[ $token =~ ^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$ ]] || { echo 'Некорректный токен.' >&2; exit 1; }
