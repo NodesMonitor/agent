@@ -13,6 +13,42 @@ exec 9>/run/nodemonitor-install.lock
 flock -n 9 || exit 1
 root=/opt/nodemonitor
 binary=$PWD/agent
+if [[ ${2:-} == --remove ]]; then
+  node=${3:?Укажите ID сервера}
+  [[ $node =~ ^[0-9a-f-]{36}$ && ! -L $root && -f $root/credentials.json ]] || exit 1
+  cd "$root"
+  "$binary" matches "$endpoint" <<<"$node.remove"
+  for dir in bin backups updates data data/queue /run/nodemonitor; do
+    [[ ! -L $dir ]] || { echo "Обнаружена ссылка $dir" >&2; exit 1; }
+  done
+  for unit in nodemonitor-helper.service nodemonitor-update.service; do
+    grep -q '^ExecStart=/opt/nodemonitor/' "/etc/systemd/system/$unit" || exit 1
+  done
+  if systemctl is-active --quiet nodemonitor-update.service; then
+    echo 'Дождитесь окончания обновления.' >&2; exit 1
+  fi
+  docker compose -f docker-compose.yml stop agent
+  docker compose -f docker-compose.yml rm -f agent
+  docker compose -f docker-compose.yml down
+  systemctl disable --now nodemonitor-helper.service nodemonitor-update.service
+  rm -f /etc/systemd/system/nodemonitor-{helper,update}.service /run/nodemonitor/helper.sock
+  systemctl daemon-reload
+  while read -r tag; do
+    if [[ $tag =~ ^nodemonitor-agent:[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      docker image rm "$tag" || echo "Образ $tag занят"
+    fi
+  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' nodemonitor-agent)
+  rm -f credentials.json credentials.tmp node.json ca.crt release.pub docker-compose.yml \
+    bin/nodemonitor-helper bin/helper.new backups/{helper,guard,compose.yml} \
+    backups/docker-compose-[0-9]*.yml updates/current.json data/queue/{loss,.pending}
+  find updates -maxdepth 1 -regextype posix-extended -type f -regex 'updates/[0-9a-f-]{36}\.(ack|json)' -delete
+  find data/queue -maxdepth 1 -regextype posix-extended -type f -regex 'data/queue/[0-9]{20}\.pkt' -delete
+  rmdir bin backups updates data/queue data /run/nodemonitor 2>/dev/null || true
+  cd /
+  rmdir "$root" || echo 'В каталоге остались дополнительные файлы. Проверьте их вручную.'
+  echo 'Agent и Helper удалены. Отзовите доступ в панели.'
+  exit 0
+fi
 if [[ ${2:-} == --rotate ]]; then
   [[ -s $root/credentials.json && -f $root/node.json ]] || { echo 'Сначала установите Agent.' >&2; exit 1; }
   if [[ -t 0 ]]; then read -rsp 'Одноразовый токен: ' token; echo; else IFS= read -rs token; fi
