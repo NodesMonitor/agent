@@ -7,7 +7,9 @@ Wants=network-online.target
 Type=oneshot
 UMask=0077
 Environment=DOCKER_BUILDKIT=0
-ExecStart=/opt/nodemonitor/backups/guard apply
+# The running process survives atomic replacement. Recovery uses the separate
+# known-good copy even if the new Helper cannot start.
+ExecStart=/opt/nodemonitor/bin/nodemonitor-helper apply
 ExecStopPost=/opt/nodemonitor/backups/guard recover
 TimeoutStartSec=270
 TimeoutStopSec=75

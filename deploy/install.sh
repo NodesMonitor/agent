@@ -16,7 +16,11 @@ binary=$PWD/agent
 if systemctl is-active --quiet nodemonitor-application.service || systemctl is-active --quiet nodemonitor-update.service; then
   echo 'Сервер занят. Дождитесь окончания задания.' >&2; exit 1
 fi
-if [[ ${2:-} == --upgrade-apps ]]; then
+if [[ ${2:-} == --enable-updates && ! -s release.pub ]]; then
+  echo 'В комплекте нет ключа обновлений. Обновите панель.' >&2
+  exit 1
+fi
+if [[ ${2:-} == --upgrade-apps || ${2:-} == --enable-updates ]]; then
   node=${3:?}
   [[ $node =~ ^[0-9a-f-]{36}$ && -f $root/credentials.json && -f application.pub ]] || exit 1
   (cd "$root"; "$binary" matches "$endpoint" <<<"$node.upgrade")
@@ -140,13 +144,13 @@ if [[ -f $root/docker-compose.yml ]] && ! cmp -s docker-compose.yml "$root/docke
     aa2c1e0f78cabd3e4b418d8dcd777dc597c6ecdc928cb686346e5ccad3ceebe3) old=0.2.0 ;;
     *)
       old=$(sed -nE 's/^    image: nodemonitor-agent:([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})$/\1/p' "$root/docker-compose.yml")
-      if [[ -z $old ]] || ! cmp -s <(sed "s/nodemonitor-agent:0.5.0/nodemonitor-agent:$old/" docker-compose.yml) "$root/docker-compose.yml"; then
+      if [[ -z $old ]] || ! cmp -s <(sed "s/nodemonitor-agent:0.5.1/nodemonitor-agent:$old/" docker-compose.yml) "$root/docker-compose.yml"; then
         echo 'Локальный docker-compose.yml изменён. Сверьте его с шаблоном комплекта перед обновлением.' >&2; exit 1
       fi ;;
   esac
   install -m 0600 "$root/docker-compose.yml" "$root/backups/docker-compose-$old.yml"
 fi
-docker build --network=none -t nodemonitor-agent:0.5.0 .
+docker build --network=none -t nodemonitor-agent:0.5.1 .
 install -d -o 65532 -g 65532 -m 0700 "$root/data/queue"
 if [[ ! -e $root/ca.crt ]]; then
   if [[ -s ca.crt ]]; then
@@ -181,4 +185,4 @@ systemctl is-active --quiet nodemonitor-helper.service
 echo 'Helper запущен.'
 cd "$root"
 docker compose up -d --force-recreate agent
-echo 'Agent 0.5.0 запущен. Проверьте первый сигнал в панели.'
+echo 'Agent 0.5.1 запущен. Проверьте первый сигнал в панели.'

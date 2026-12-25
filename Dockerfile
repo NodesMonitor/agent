@@ -7,10 +7,10 @@ RUN go mod download
 COPY cmd cmd
 COPY applications applications
 ARG TARGETARCH
-ARG VERSION=0.5.0
+ARG VERSION=0.5.1
 RUN go test ./... && mkdir /out && for name in agent helper; do CGO_ENABLED=0 GOARCH=$TARGETARCH go build -trimpath -ldflags "-X github.com/NodesMonitor/agent/cmd/internal/host.Version=$VERSION" -o /out/$name ./cmd/$name || exit 1; done
 COPY deploy/ /out/
-RUN cd /out && sed -i "s/0\.5\.0/$VERSION/g" docker-compose.yml install.sh && sha256sum agent helper Dockerfile docker-compose.yml nodemonitor-helper.service nodemonitor-update.service nodemonitor-application.service > SHA256SUMS
+RUN cd /out && sed -i "s/0\.5\.1/$VERSION/g" docker-compose.yml install.sh && sha256sum agent helper Dockerfile docker-compose.yml nodemonitor-helper.service nodemonitor-update.service nodemonitor-application.service > SHA256SUMS
 FROM scratch AS bundle
 COPY --from=build /out/ /
 FROM scratch
