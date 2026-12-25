@@ -49,12 +49,19 @@ def emit(stage=None, **fields):
     write(REPORT, json.dumps(status))
 
 
+SITE_ERRORS = frozenset(
+    "site_packages public_ip cf_access cf_record dns_mismatch dns_ipv6 site_files nginx http_timeout http_challenge dns_challenge cf_plugin acme_limit acme_contact certificate cert_mount renewal".split()
+)
+
+
 def site_progress():
     path = Path("site.steps")
     if path.exists():
         for step in path.read_text().splitlines():
+            if step.startswith("error=") and step[6:] in SITE_ERRORS:
+                return step[6:]
             if (
-                step in ("dns", "website", "certificate")
+                step in ("dns", "website", "certificate", "linking")
                 and step not in status.get("completed", [])
                 and step != status["stage"]
             ):
@@ -87,9 +94,8 @@ def run(*cmd, timeout=60, data=None, env=None, capture=False):
                 if env:
                     site_progress()
                 emit()
-        if env:
-            site_progress()
-        require(p.returncode == 0, "site" if env else status["stage"])
+        reason = site_progress() if env else None
+        require(p.returncode == 0, (reason or "site") if env else status["stage"])
         return out or ""
 
 

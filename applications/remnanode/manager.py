@@ -276,6 +276,7 @@ class Cloudflare:
             with urllib.request.urlopen(request, timeout=25) as response:
                 result = json.load(response)
         except urllib.error.HTTPError as error:
+            diagnosing("cf_access")
             raise Failure(f"Cloudflare вернул HTTP {error.code}. Проверьте права токена, доступ к зоне и конфликты записей.") from None
         except (OSError, ValueError):
             raise Failure("Запрос Cloudflare не выполнен или истёк тайм-аут. Повторная запись автоматически не выполнялась.") from None
@@ -647,12 +648,14 @@ def wait_dns(domain, address, seconds=180, ipv6_enabled=False):
                 _, a = run(["dig", "+short", "+time=2", "+tries=1", "@" + resolver, domain, "A"], check=False)
                 _, aaaa = run(["dig", "+short", "+time=2", "+tries=1", "@" + resolver, domain, "AAAA"], check=False)
                 if aaaa.strip():
+                    diagnosing("dns_ipv6")
                     try:
                         remote_v6 = {str(ipaddress.IPv6Address(value)) for value in aaaa.split()}
                     except ValueError:
                         raise Failure("Неожиданный ответ AAAA. Проверьте публичные IPv6-записи.") from None
                     if not ipv6_enabled or not remote_v6.issubset(local_v6):
                         raise Failure("AAAA-записи не соответствуют включённому IPv6-интерфейсу ноды. Исправьте их до выдачи сертификата; установщик их не удаляет.")
+                diagnosing("dns_mismatch")
                 if set(a.split()) != {address}:
                     good = False
             if good:
@@ -675,6 +678,34 @@ def installation_step(stage):
             out.write(stage + "\n")
 
 
+# Only fixed diagnostics cross the process boundary. Never relay provider output.
+failure_code = "nginx"
+
+
+def diagnosing(code):
+    global failure_code
+    failure_code = code
+
+
+def cert_error(message, method):
+    msg = message.lower()
+    if any(v in msg for v in ("rate limit", "ratelimited", "too many ", "retry after")):
+        return "acme_limit"
+    if "invalidcontact" in msg or "invalid contact" in msg or "invalid email" in msg:
+        return "acme_contact"
+    if method == "dns-01":
+        if "cloudflare" in msg or "credentials" in msg or "unrecognized arguments" in msg:
+            return "cf_plugin"
+        if "challenge" in msg or "txt record" in msg or "nxdomain" in msg:
+            return "dns_challenge"
+    else:
+        if "timeout during connect" in msg or "connection refused" in msg:
+            return "http_timeout"
+        if "challenge" in msg or "invalid response" in msg:
+            return "http_challenge"
+    return "certificate"
+
+
 def request_certificate(data, cf):
     method = data["acme"]
     domain = data["domain"]
@@ -695,7 +726,8 @@ def request_certificate(data, cf):
         run(["certbot", "certonly", *method_args, "--non-interactive", "--agree-tos",
              "--email", data["email"], "--cert-name", domain, "-d", domain, "--keep-until-expiring"],
             "Получение сертификата Let's Encrypt (" + method.upper() + ")", timeout=300)
-    except BaseException:
+    except BaseException as error:
+        diagnosing(cert_error(str(error), method))
         if method == "dns-01":
             if previous is None:
                 DNS_CREDENTIALS.unlink(missing_ok=True)
@@ -739,10 +771,12 @@ def enable(data, args):
     proposed["acme"] = method
     snapshot = backup(data)
     say(f"Копия для восстановления: {snapshot}")
+    diagnosing("site_packages")
     run(["apt-get", "-o", "Dpkg::Use-Pty=0", "install", "-y", "nginx", "certbot", "git", "dnsutils", "python3-yaml",
          *(["python3-certbot-dns-cloudflare"] if method == "dns-01" else [])],
         "Установка инструментов для сайта и сертификата", timeout=600,
         env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"))
+    diagnosing("public_ip")
     with progress("Определение публичного IPv4 ноды"):
         address = ipv4(args.ip, public=True) if args.ip else public_ip()
     proposed["dns_ip"] = address
@@ -750,11 +784,13 @@ def enable(data, args):
     proposed["cloudflare"] = bool(use_cf)
     installation_step("dns")
     if use_cf:
+        diagnosing("cf_record")
         cf = cf_client()
         proposed["zone_id"] = dns_set(cf, proposed["domain"], address, args.replace_dns)
         proposed["cloudflare"] = True
     else:
         say(f"Создайте A-запись без проксирования: {proposed['domain']} -> {address}")
+    diagnosing("dns_mismatch")
     wait_dns(proposed["domain"], address, ipv6_enabled=proposed.get("ipv6", False))
     previous_nginx = NGINX.read_text() if NGINX.exists() else None
     previous_compose = (NODE / "docker-compose.yml").read_text()
@@ -767,7 +803,9 @@ def enable(data, args):
     # Persist the requested setup only after its local services validate.
     try:
         installation_step("website")
+        diagnosing("site_files")
         site_update(proposed, args.ref, args.site_subdir, persist=False)
+        diagnosing("nginx")
         # Package nginx defaults are not deleted; same-port nginx vhosts can coexist.
         run(["ufw", "allow", "proto", "tcp", "from", "0.0.0.0/0", "to", "any", "port", "80", "comment", "Remnanode ACME"],
             "Открытие HTTP по IPv4 для проверки сертификата")
@@ -779,12 +817,17 @@ def enable(data, args):
             for name in ("fullchain.pem", "privkey.pem"))
         apply_nginx(nginx_config(proposed, bootstrap=not certificate_ready))
         installation_step("certificate")
+        diagnosing("certificate")
         request_certificate(proposed, cf)
+        installation_step("linking")
+        diagnosing("cert_mount")
         with progress("Подключение сертификатов в /etc/rw-core/certs"):
             cert_links(proposed["domain"])
         patch_compose()
+        diagnosing("nginx")
         apply_nginx(nginx_config(proposed))
         proposed["mode"] = "selfsteal"
+        diagnosing("renewal")
         save_state(proposed)
         install_hook()
         # nginx was just reloaded; mounts were already applied to the node.
@@ -1379,7 +1422,10 @@ if __name__ == "__main__":
     try:
         main()
     except (Failure, OSError, ValueError, tarfile.TarError) as error:
-        say(str(error), "ERROR")
+        if os.environ.get("NM_TOKEN_STDIN") == "1":
+            installation_step("error=" + failure_code)
+        else:
+            say(str(error), "ERROR")
         sys.exit(1)
     except KeyboardInterrupt:
         say("Отменено пользователем.", "WARN")

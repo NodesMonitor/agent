@@ -106,6 +106,16 @@ class InstallerTest(unittest.TestCase):
         with self.assertRaises(self.worker["Stop"]):
             self.worker["validate"](dict(settings=s, domain=data["domain"]))
 
+    def test_limited_diagnostics(self):
+        classify = runpy.run_path(str(HERE / "manager.py"))["cert_error"]
+        self.assertEqual(classify("Timeout during connect", "http-01"), "http_timeout")
+        self.assertEqual(classify("Incorrect TXT record", "dns-01"), "dns_challenge")
+        self.assertEqual(classify("Cloudflare API invalid token", "dns-01"), "cf_plugin")
+        self.assertEqual(classify("rateLimited", "dns-01"), "acme_limit")
+        Path("site.steps").write_text("error=not-a-code\nerror=cf_access\n")
+        self.assertEqual(self.worker["site_progress"](), "cf_access")
+        self.assertNotIn("not-a-code", Path("report").read_text())
+
     def test_progress_allowlist(self):
         Path("site.steps").write_text("dns\nsensitive line\nwebsite\n")
         self.worker["site_progress"]()
