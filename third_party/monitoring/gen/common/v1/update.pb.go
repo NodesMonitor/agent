@@ -157,6 +157,192 @@ func (x *UpdateResult) GetRolledBack() bool {
 	return false
 }
 
+// Separate from samples: progress is never buffered as telemetry.
+type ApplicationReport struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	NodeId        string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	PackageId     string                 `protobuf:"bytes,2,opt,name=package_id,json=packageId,proto3" json:"package_id,omitempty"`
+	JobId         string                 `protobuf:"bytes,3,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
+	Stage         string                 `protobuf:"bytes,4,opt,name=stage,proto3" json:"stage,omitempty"`
+	Reason        string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
+	SshPorts      []uint32               `protobuf:"varint,6,rep,packed,name=ssh_ports,json=sshPorts,proto3" json:"ssh_ports,omitempty"`
+	Firewall      string                 `protobuf:"bytes,7,opt,name=firewall,proto3" json:"firewall,omitempty"`
+	ReceivedBytes uint64                 `protobuf:"varint,8,opt,name=received_bytes,json=receivedBytes,proto3" json:"received_bytes,omitempty"`
+	TotalBytes    uint64                 `protobuf:"varint,9,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	Elapsed       uint32                 `protobuf:"varint,10,opt,name=elapsed,proto3" json:"elapsed,omitempty"`
+	Installed     bool                   `protobuf:"varint,11,opt,name=installed,proto3" json:"installed,omitempty"`
+	Completed     []string               `protobuf:"bytes,12,rep,name=completed,proto3" json:"completed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApplicationReport) Reset() {
+	*x = ApplicationReport{}
+	mi := &file_common_v1_update_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApplicationReport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApplicationReport) ProtoMessage() {}
+
+func (x *ApplicationReport) ProtoReflect() protoreflect.Message {
+	mi := &file_common_v1_update_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApplicationReport.ProtoReflect.Descriptor instead.
+func (*ApplicationReport) Descriptor() ([]byte, []int) {
+	return file_common_v1_update_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ApplicationReport) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *ApplicationReport) GetPackageId() string {
+	if x != nil {
+		return x.PackageId
+	}
+	return ""
+}
+
+func (x *ApplicationReport) GetJobId() string {
+	if x != nil {
+		return x.JobId
+	}
+	return ""
+}
+
+func (x *ApplicationReport) GetStage() string {
+	if x != nil {
+		return x.Stage
+	}
+	return ""
+}
+
+func (x *ApplicationReport) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+func (x *ApplicationReport) GetSshPorts() []uint32 {
+	if x != nil {
+		return x.SshPorts
+	}
+	return nil
+}
+
+func (x *ApplicationReport) GetFirewall() string {
+	if x != nil {
+		return x.Firewall
+	}
+	return ""
+}
+
+func (x *ApplicationReport) GetReceivedBytes() uint64 {
+	if x != nil {
+		return x.ReceivedBytes
+	}
+	return 0
+}
+
+func (x *ApplicationReport) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *ApplicationReport) GetElapsed() uint32 {
+	if x != nil {
+		return x.Elapsed
+	}
+	return 0
+}
+
+func (x *ApplicationReport) GetInstalled() bool {
+	if x != nil {
+		return x.Installed
+	}
+	return false
+}
+
+func (x *ApplicationReport) GetCompleted() []string {
+	if x != nil {
+		return x.Completed
+	}
+	return nil
+}
+
+type ApplicationJob struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Signed, versioned Remnawave configuration. No shell or executable payloads.
+	Specification []byte `protobuf:"bytes,1,opt,name=specification,proto3" json:"specification,omitempty"`
+	Signature     []byte `protobuf:"bytes,2,opt,name=signature,proto3" json:"signature,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApplicationJob) Reset() {
+	*x = ApplicationJob{}
+	mi := &file_common_v1_update_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApplicationJob) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApplicationJob) ProtoMessage() {}
+
+func (x *ApplicationJob) ProtoReflect() protoreflect.Message {
+	mi := &file_common_v1_update_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApplicationJob.ProtoReflect.Descriptor instead.
+func (*ApplicationJob) Descriptor() ([]byte, []int) {
+	return file_common_v1_update_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ApplicationJob) GetSpecification() []byte {
+	if x != nil {
+		return x.Specification
+	}
+	return nil
+}
+
+func (x *ApplicationJob) GetSignature() []byte {
+	if x != nil {
+		return x.Signature
+	}
+	return nil
+}
+
 var File_common_v1_update_proto protoreflect.FileDescriptor
 
 const file_common_v1_update_proto_rawDesc = "" +
@@ -172,7 +358,26 @@ const file_common_v1_update_proto_rawDesc = "" +
 	"\x05stage\x18\x02 \x01(\tR\x05stage\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12\x1f\n" +
 	"\vrolled_back\x18\x04 \x01(\bR\n" +
-	"rolledBackB;Z9github.com/NodesMonitor/monitoring/gen/common/v1;commonv1b\x06proto3"
+	"rolledBack\"\xe7\x02\n" +
+	"\x11ApplicationReport\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x1d\n" +
+	"\n" +
+	"package_id\x18\x02 \x01(\tR\tpackageId\x12\x15\n" +
+	"\x06job_id\x18\x03 \x01(\tR\x05jobId\x12\x14\n" +
+	"\x05stage\x18\x04 \x01(\tR\x05stage\x12\x16\n" +
+	"\x06reason\x18\x05 \x01(\tR\x06reason\x12\x1b\n" +
+	"\tssh_ports\x18\x06 \x03(\rR\bsshPorts\x12\x1a\n" +
+	"\bfirewall\x18\a \x01(\tR\bfirewall\x12%\n" +
+	"\x0ereceived_bytes\x18\b \x01(\x04R\rreceivedBytes\x12\x1f\n" +
+	"\vtotal_bytes\x18\t \x01(\x04R\n" +
+	"totalBytes\x12\x18\n" +
+	"\aelapsed\x18\n" +
+	" \x01(\rR\aelapsed\x12\x1c\n" +
+	"\tinstalled\x18\v \x01(\bR\tinstalled\x12\x1c\n" +
+	"\tcompleted\x18\f \x03(\tR\tcompleted\"T\n" +
+	"\x0eApplicationJob\x12$\n" +
+	"\rspecification\x18\x01 \x01(\fR\rspecification\x12\x1c\n" +
+	"\tsignature\x18\x02 \x01(\fR\tsignatureB;Z9github.com/NodesMonitor/monitoring/gen/common/v1;commonv1b\x06proto3"
 
 var (
 	file_common_v1_update_proto_rawDescOnce sync.Once
@@ -186,10 +391,12 @@ func file_common_v1_update_proto_rawDescGZIP() []byte {
 	return file_common_v1_update_proto_rawDescData
 }
 
-var file_common_v1_update_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_common_v1_update_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_common_v1_update_proto_goTypes = []any{
-	(*UpdateJob)(nil),    // 0: common.v1.UpdateJob
-	(*UpdateResult)(nil), // 1: common.v1.UpdateResult
+	(*UpdateJob)(nil),         // 0: common.v1.UpdateJob
+	(*UpdateResult)(nil),      // 1: common.v1.UpdateResult
+	(*ApplicationReport)(nil), // 2: common.v1.ApplicationReport
+	(*ApplicationJob)(nil),    // 3: common.v1.ApplicationJob
 }
 var file_common_v1_update_proto_depIdxs = []int32{
 	0, // [0:0] is the sub-list for method output_type
@@ -210,7 +417,7 @@ func file_common_v1_update_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_common_v1_update_proto_rawDesc), len(file_common_v1_update_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

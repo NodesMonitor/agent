@@ -897,10 +897,11 @@ const file_agent_v1_telemetry_proto_rawDesc = "" +
 	"\n" +
 	"session_id\x18\x03 \x01(\tR\tsessionId\x123\n" +
 	"\n" +
-	"update_job\x18\x04 \x01(\v2\x14.common.v1.UpdateJobR\tupdateJob2y\n" +
+	"update_job\x18\x04 \x01(\v2\x14.common.v1.UpdateJobR\tupdateJob2\xc9\x01\n" +
 	"\tTelemetry\x128\n" +
 	"\bRegister\x12\x15.common.v1.Enrollment\x1a\x15.common.v1.Credential\x122\n" +
-	"\aConnect\x12\x10.agent.v1.Sample\x1a\x11.agent.v1.Receipt(\x010\x01B9Z7github.com/NodesMonitor/monitoring/gen/agent/v1;agentv1b\x06proto3"
+	"\aConnect\x12\x10.agent.v1.Sample\x1a\x11.agent.v1.Receipt(\x010\x01\x12N\n" +
+	"\x13ExchangeApplication\x12\x1c.common.v1.ApplicationReport\x1a\x19.common.v1.ApplicationJobB9Z7github.com/NodesMonitor/monitoring/gen/agent/v1;agentv1b\x06proto3"
 
 var (
 	file_agent_v1_telemetry_proto_rawDescOnce sync.Once
@@ -916,19 +917,21 @@ func file_agent_v1_telemetry_proto_rawDescGZIP() []byte {
 
 var file_agent_v1_telemetry_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_agent_v1_telemetry_proto_goTypes = []any{
-	(*Sample)(nil),          // 0: agent.v1.Sample
-	(*SystemInfo)(nil),      // 1: agent.v1.SystemInfo
-	(*Counters)(nil),        // 2: agent.v1.Counters
-	(*Interface)(nil),       // 3: agent.v1.Interface
-	(*Filesystem)(nil),      // 4: agent.v1.Filesystem
-	(*Device)(nil),          // 5: agent.v1.Device
-	(*DiskSample)(nil),      // 6: agent.v1.DiskSample
-	(*AgentUsage)(nil),      // 7: agent.v1.AgentUsage
-	(*Receipt)(nil),         // 8: agent.v1.Receipt
-	(*v1.UpdateResult)(nil), // 9: common.v1.UpdateResult
-	(*v1.UpdateJob)(nil),    // 10: common.v1.UpdateJob
-	(*v1.Enrollment)(nil),   // 11: common.v1.Enrollment
-	(*v1.Credential)(nil),   // 12: common.v1.Credential
+	(*Sample)(nil),               // 0: agent.v1.Sample
+	(*SystemInfo)(nil),           // 1: agent.v1.SystemInfo
+	(*Counters)(nil),             // 2: agent.v1.Counters
+	(*Interface)(nil),            // 3: agent.v1.Interface
+	(*Filesystem)(nil),           // 4: agent.v1.Filesystem
+	(*Device)(nil),               // 5: agent.v1.Device
+	(*DiskSample)(nil),           // 6: agent.v1.DiskSample
+	(*AgentUsage)(nil),           // 7: agent.v1.AgentUsage
+	(*Receipt)(nil),              // 8: agent.v1.Receipt
+	(*v1.UpdateResult)(nil),      // 9: common.v1.UpdateResult
+	(*v1.UpdateJob)(nil),         // 10: common.v1.UpdateJob
+	(*v1.Enrollment)(nil),        // 11: common.v1.Enrollment
+	(*v1.ApplicationReport)(nil), // 12: common.v1.ApplicationReport
+	(*v1.Credential)(nil),        // 13: common.v1.Credential
+	(*v1.ApplicationJob)(nil),    // 14: common.v1.ApplicationJob
 }
 var file_agent_v1_telemetry_proto_depIdxs = []int32{
 	1,  // 0: agent.v1.Sample.system:type_name -> agent.v1.SystemInfo
@@ -944,10 +947,12 @@ var file_agent_v1_telemetry_proto_depIdxs = []int32{
 	10, // 10: agent.v1.Receipt.update_job:type_name -> common.v1.UpdateJob
 	11, // 11: agent.v1.Telemetry.Register:input_type -> common.v1.Enrollment
 	0,  // 12: agent.v1.Telemetry.Connect:input_type -> agent.v1.Sample
-	12, // 13: agent.v1.Telemetry.Register:output_type -> common.v1.Credential
-	8,  // 14: agent.v1.Telemetry.Connect:output_type -> agent.v1.Receipt
-	13, // [13:15] is the sub-list for method output_type
-	11, // [11:13] is the sub-list for method input_type
+	12, // 13: agent.v1.Telemetry.ExchangeApplication:input_type -> common.v1.ApplicationReport
+	13, // 14: agent.v1.Telemetry.Register:output_type -> common.v1.Credential
+	8,  // 15: agent.v1.Telemetry.Connect:output_type -> agent.v1.Receipt
+	14, // 16: agent.v1.Telemetry.ExchangeApplication:output_type -> common.v1.ApplicationJob
+	14, // [14:17] is the sub-list for method output_type
+	11, // [11:14] is the sub-list for method input_type
 	11, // [11:11] is the sub-list for extension type_name
 	11, // [11:11] is the sub-list for extension extendee
 	0,  // [0:11] is the sub-list for field type_name

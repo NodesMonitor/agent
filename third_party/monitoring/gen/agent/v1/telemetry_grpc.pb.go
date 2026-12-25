@@ -20,8 +20,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Telemetry_Register_FullMethodName = "/agent.v1.Telemetry/Register"
-	Telemetry_Connect_FullMethodName  = "/agent.v1.Telemetry/Connect"
+	Telemetry_Register_FullMethodName            = "/agent.v1.Telemetry/Register"
+	Telemetry_Connect_FullMethodName             = "/agent.v1.Telemetry/Connect"
+	Telemetry_ExchangeApplication_FullMethodName = "/agent.v1.Telemetry/ExchangeApplication"
 )
 
 // TelemetryClient is the client API for Telemetry service.
@@ -31,6 +32,7 @@ type TelemetryClient interface {
 	Register(ctx context.Context, in *v1.Enrollment, opts ...grpc.CallOption) (*v1.Credential, error)
 	// The key is passed in the authorization metadata. Failures use gRPC status.
 	Connect(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Sample, Receipt], error)
+	ExchangeApplication(ctx context.Context, in *v1.ApplicationReport, opts ...grpc.CallOption) (*v1.ApplicationJob, error)
 }
 
 type telemetryClient struct {
@@ -64,6 +66,16 @@ func (c *telemetryClient) Connect(ctx context.Context, opts ...grpc.CallOption) 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Telemetry_ConnectClient = grpc.BidiStreamingClient[Sample, Receipt]
 
+func (c *telemetryClient) ExchangeApplication(ctx context.Context, in *v1.ApplicationReport, opts ...grpc.CallOption) (*v1.ApplicationJob, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(v1.ApplicationJob)
+	err := c.cc.Invoke(ctx, Telemetry_ExchangeApplication_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // TelemetryServer is the server API for Telemetry service.
 // All implementations must embed UnimplementedTelemetryServer
 // for forward compatibility.
@@ -71,6 +83,7 @@ type TelemetryServer interface {
 	Register(context.Context, *v1.Enrollment) (*v1.Credential, error)
 	// The key is passed in the authorization metadata. Failures use gRPC status.
 	Connect(grpc.BidiStreamingServer[Sample, Receipt]) error
+	ExchangeApplication(context.Context, *v1.ApplicationReport) (*v1.ApplicationJob, error)
 	mustEmbedUnimplementedTelemetryServer()
 }
 
@@ -86,6 +99,9 @@ func (UnimplementedTelemetryServer) Register(context.Context, *v1.Enrollment) (*
 }
 func (UnimplementedTelemetryServer) Connect(grpc.BidiStreamingServer[Sample, Receipt]) error {
 	return status.Error(codes.Unimplemented, "method Connect not implemented")
+}
+func (UnimplementedTelemetryServer) ExchangeApplication(context.Context, *v1.ApplicationReport) (*v1.ApplicationJob, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExchangeApplication not implemented")
 }
 func (UnimplementedTelemetryServer) mustEmbedUnimplementedTelemetryServer() {}
 func (UnimplementedTelemetryServer) testEmbeddedByValue()                   {}
@@ -133,6 +149,24 @@ func _Telemetry_Connect_Handler(srv interface{}, stream grpc.ServerStream) error
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Telemetry_ConnectServer = grpc.BidiStreamingServer[Sample, Receipt]
 
+func _Telemetry_ExchangeApplication_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(v1.ApplicationReport)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(TelemetryServer).ExchangeApplication(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Telemetry_ExchangeApplication_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(TelemetryServer).ExchangeApplication(ctx, req.(*v1.ApplicationReport))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Telemetry_ServiceDesc is the grpc.ServiceDesc for Telemetry service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -143,6 +177,10 @@ var Telemetry_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Register",
 			Handler:    _Telemetry_Register_Handler,
+		},
+		{
+			MethodName: "ExchangeApplication",
+			Handler:    _Telemetry_ExchangeApplication_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{
