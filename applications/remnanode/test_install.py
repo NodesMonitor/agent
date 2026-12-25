@@ -80,13 +80,17 @@ class InstallerTest(unittest.TestCase):
         path = Path("certbot.ini")
         calls = []
         cf = manager["Cloudflare"]("test_token_not_for_logs")
+
         def run(args, *rest, **kwargs):
             calls.append(args)
             self.assertNotIn(cf.token, " ".join(args))
             if "--dns-cloudflare" in args:
-                self.assertEqual(path.read_text().strip(), "dns_cloudflare_api_token = " + cf.token)
+                self.assertEqual(
+                    path.read_text().strip(), "dns_cloudflare_api_token = " + cf.token
+                )
                 if os.name == "posix":
                     self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
         request.__globals__.update(DNS_CREDENTIALS=path, run=run)
         data = dict(acme="http-01", domain="test.example.org", email="me@example.org")
         request(data, None)
@@ -96,8 +100,10 @@ class InstallerTest(unittest.TestCase):
         request(data, cf)
         self.assertIn("--dns-cloudflare-credentials", calls[1])
         self.assertNotIn("--webroot", calls[1])
+
         def fail(*args, **kwargs):
             raise manager["Failure"]("denied")
+
         request.__globals__["run"] = fail
         with self.assertRaises(manager["Failure"]):
             request(data, manager["Cloudflare"]("a_new_invalid_token"))
@@ -110,11 +116,63 @@ class InstallerTest(unittest.TestCase):
         classify = runpy.run_path(str(HERE / "manager.py"))["cert_error"]
         self.assertEqual(classify("Timeout during connect", "http-01"), "http_timeout")
         self.assertEqual(classify("Incorrect TXT record", "dns-01"), "dns_challenge")
-        self.assertEqual(classify("Cloudflare API invalid token", "dns-01"), "cf_plugin")
+        self.assertEqual(
+            classify("Cloudflare API invalid token", "dns-01"), "cf_plugin"
+        )
         self.assertEqual(classify("rateLimited", "dns-01"), "acme_limit")
         Path("site.steps").write_text("error=not-a-code\nerror=cf_access\n")
         self.assertEqual(self.worker["site_progress"](), "cf_access")
         self.assertNotIn("not-a-code", Path("report").read_text())
+
+    def test_retry_and_file_ownership(self):
+        verify = self.worker["verify_retry"]
+        files = verify.__globals__
+        for name in ("NODE", "CONFIG", "CLI", "VHOST", "SITE", "CERTS", "BACKUPS"):
+            files[name] = Path.cwd().resolve() / name
+        job = "ae74b2c5-1234-4321-8777-1bc462acbb05"
+        plan = {"retry_of": job, "domain": "test.example.org"}
+        with self.assertRaises(self.worker["Stop"]):
+            verify(plan)
+        Path("failed-site").write_text(job)
+        backup = files["BACKUPS"] / ("remnanode-" + job)
+        backup.mkdir(parents=True)
+        (backup / "sysctl.json").write_text("{}")
+        files["NODE"].mkdir()
+        files["CONFIG"].mkdir()
+        files["CLI"].write_text("manager")
+        env = files["NODE"] / ".env"
+        env.write_text("test data")
+        (files["NODE"] / "docker-compose.yml").write_text(files["COMPOSE"])
+        Path("failed-state").write_text(
+            json.dumps({"id": job, "hash": files["fingerprint"]()})
+        )
+        verify(plan)
+        with self.assertRaises(self.worker["Stop"]):
+            verify(dict(plan, retry_of="a" * 36))
+        env.write_text("changed")
+        with self.assertRaisesRegex(self.worker["Stop"], "retry_conflict"):
+            verify(plan)
+        self.assertEqual(env.read_text(), "changed")
+
+    def test_ufw_empty_jumps_only(self):
+        check = self.worker["check_input_hooks"]
+        chain = dict(
+            family="ip", table="filter", hook="input", name="INPUT", policy="accept"
+        )
+        rule = dict(
+            table="filter",
+            chain="INPUT",
+            expr=[{"counter": {}}, {"jump": {"target": "ufw-after-input"}}],
+        )
+        rules = [{"chain": chain}, {"rule": rule}]
+        check({"nftables": rules})
+        for extra in (
+            {"chain": dict(chain, name="foreign")},
+            {"rule": dict(rule, chain="ufw-after-input", expr=[{"drop": None}])},
+            {"rule": dict(rule, expr=[{"drop": None}])},
+        ):
+            with self.assertRaisesRegex(self.worker["Stop"], "firewall"):
+                check({"nftables": [*rules, extra]})
 
     def test_progress_allowlist(self):
         Path("site.steps").write_text("dns\nsensitive line\nwebsite\n")

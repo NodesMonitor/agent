@@ -104,6 +104,20 @@ func Dispatch(data []byte) bool {
 		return false
 	}
 	marker.Close()
+	// Preserve local proof of an interrupted v1 site install across read-only checks.
+	if r.Stage == "failed" && r.Installed && idPattern.MatchString(r.JobId) {
+		var report struct {
+			Site bool `json:"site_started"`
+		}
+		raw, _ := os.ReadFile(work + "report")
+		if json.Unmarshal(raw, &report) == nil && report.Site {
+			for _, step := range r.Completed {
+				if step == "rollback" && !write("failed-site", []byte(r.JobId)) {
+					return false
+				}
+			}
+		}
+	}
 	os.Remove(work + "ack")
 	r = &common.ApplicationReport{JobId: s.ID, Stage: "checking"}
 	raw, _ := json.Marshal(r)
