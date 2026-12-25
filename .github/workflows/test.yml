@@ -12,6 +12,8 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src:ro" -w /src golang:1.27.4-alpine \
             sh -ec 'go test -count=1 ./... && go vet ./...'
+      - name: Check installer and website modes
+        run: python3 -B applications/remnanode/test_install.py
       - name: Build and verify Linux bundles
         run: |
           for arch in amd64 arm64; do

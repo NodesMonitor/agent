@@ -1,0 +1,11 @@
+{
+  "id":"remnanode-v1","name":"Remnawave Node","manager":"2.2.0",
+  "os":["ubuntu","debian"],"architectures":["amd64","arm64"],
+  "requires":["systemd","python3","docker","docker compose","ss","sshd"],
+  "dependencies":["ufw","python3-yaml"],"site_dependencies":["nginx","git","certbot","dnsutils"],
+  "operations":["check","install","confirm"],
+  "defaults":{"panel_ip":"","api_port":2222,"tcp":[443],"udp":[],"http":true,"ipv6":false,"restrict_userns":false,"site":false,"transport":"reality","email":"","cloudflare":false},
+  "transport_ports":{"reality":8443,"tls":8080},
+  "max_ports":32,"port_min":1,"port_max":65535,
+  "per_node":["domain","secret"],"sensitive":["secret","token"]
+}
