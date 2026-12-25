@@ -74,6 +74,38 @@ class InstallerTest(unittest.TestCase):
                     dict(settings=dict(s, tcp=[443, port]), domain=domain)
                 )
 
+    def test_acme_credentials_and_rollback(self):
+        manager = runpy.run_path(str(HERE / "manager.py"))
+        request = manager["request_certificate"]
+        path = Path("certbot.ini")
+        calls = []
+        cf = manager["Cloudflare"]("test_token_not_for_logs")
+        def run(args, *rest, **kwargs):
+            calls.append(args)
+            self.assertNotIn(cf.token, " ".join(args))
+            if "--dns-cloudflare" in args:
+                self.assertEqual(path.read_text().strip(), "dns_cloudflare_api_token = " + cf.token)
+                if os.name == "posix":
+                    self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        request.__globals__.update(DNS_CREDENTIALS=path, run=run)
+        data = dict(acme="http-01", domain="test.example.org", email="me@example.org")
+        request(data, None)
+        self.assertIn("--webroot", calls[0])
+        self.assertFalse(path.exists())
+        data["acme"] = "dns-01"
+        request(data, cf)
+        self.assertIn("--dns-cloudflare-credentials", calls[1])
+        self.assertNotIn("--webroot", calls[1])
+        def fail(*args, **kwargs):
+            raise manager["Failure"]("denied")
+        request.__globals__["run"] = fail
+        with self.assertRaises(manager["Failure"]):
+            request(data, manager["Cloudflare"]("a_new_invalid_token"))
+        self.assertIn(cf.token, path.read_text())
+        s = dict(self.settings, site=True, email=data["email"], acme="dns-01")
+        with self.assertRaises(self.worker["Stop"]):
+            self.worker["validate"](dict(settings=s, domain=data["domain"]))
+
     def test_progress_allowlist(self):
         Path("site.steps").write_text("dns\nsensitive line\nwebsite\n")
         self.worker["site_progress"]()

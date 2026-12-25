@@ -24,7 +24,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = "2.2.0"
+VERSION = "2.3.0"
+DNS_CREDENTIALS = Path("/etc/remnanode/dns-cloudflare.ini")
 DEFAULT_EMAIL = ""
 NODE = Path("/opt/remnanode")
 STATE = Path("/etc/remnanode/config.json")
@@ -674,6 +675,35 @@ def installation_step(stage):
             out.write(stage + "\n")
 
 
+def request_certificate(data, cf):
+    method = data["acme"]
+    domain = data["domain"]
+    method_args = ["--webroot", "-w", "/var/lib/remnanode-acme"]
+    previous = None
+    if method == "dns-01":
+        if not cf or not re.fullmatch(r"[a-zA-Z0-9._-]{10,512}", cf.token):
+            raise Failure("Проверьте токен Cloudflare для DNS-01.")
+        if DNS_CREDENTIALS.is_symlink():
+            raise Failure("Файл учётных данных должен быть обычным файлом.")
+        if DNS_CREDENTIALS.exists():
+            previous = DNS_CREDENTIALS.read_bytes()
+        atomic_write(DNS_CREDENTIALS, "dns_cloudflare_api_token = " + cf.token + "\n")
+        method_args = ["--dns-cloudflare", "--dns-cloudflare-credentials", str(DNS_CREDENTIALS),
+                       "--dns-cloudflare-propagation-seconds", "30"]
+    try:
+        # Certbot persists the authenticator and credential path for unattended renewals.
+        run(["certbot", "certonly", *method_args, "--non-interactive", "--agree-tos",
+             "--email", data["email"], "--cert-name", domain, "-d", domain, "--keep-until-expiring"],
+            "Получение сертификата Let's Encrypt (" + method.upper() + ")", timeout=300)
+    except BaseException:
+        if method == "dns-01":
+            if previous is None:
+                DNS_CREDENTIALS.unlink(missing_ok=True)
+            else:
+                atomic_write(DNS_CREDENTIALS, previous.decode())
+        raise
+
+
 def enable(data, args):
     read_compose()  # Refuse unknown installations before any external change.
     proposed = dict(data)
@@ -702,19 +732,26 @@ def enable(data, args):
                 current_file = line[21:].rstrip(":")
             if re.search(r"\bserver_name\b", line) and re.search(r"(?:^|\s)" + re.escape(proposed["domain"]) + r"(?=\s|;)", line) and current_file != str(NGINX):
                 raise Failure("Домен уже используется другим виртуальным хостом nginx. Его настройки не изменены.")
+    use_cf = (args.cloudflare or data.get("cloudflare", False)) and not getattr(args, "manual_dns", False)
+    method = args.acme if args.acme != "auto" else ("dns-01" if use_cf else "http-01")
+    if method == "dns-01" and not use_cf:
+        raise Failure("DNS-01 требует Cloudflare.")
+    proposed["acme"] = method
     snapshot = backup(data)
     say(f"Копия для восстановления: {snapshot}")
-    run(["apt-get", "-o", "Dpkg::Use-Pty=0", "install", "-y", "nginx", "certbot", "git", "dnsutils", "python3-yaml"],
+    run(["apt-get", "-o", "Dpkg::Use-Pty=0", "install", "-y", "nginx", "certbot", "git", "dnsutils", "python3-yaml",
+         *(["python3-certbot-dns-cloudflare"] if method == "dns-01" else [])],
         "Установка инструментов для сайта и сертификата", timeout=600,
         env=dict(os.environ, DEBIAN_FRONTEND="noninteractive"))
     with progress("Определение публичного IPv4 ноды"):
         address = ipv4(args.ip, public=True) if args.ip else public_ip()
     proposed["dns_ip"] = address
-    use_cf = (args.cloudflare or data.get("cloudflare", False)) and not getattr(args, "manual_dns", False)
+    cf = None
     proposed["cloudflare"] = bool(use_cf)
     installation_step("dns")
     if use_cf:
-        proposed["zone_id"] = dns_set(cf_client(), proposed["domain"], address, args.replace_dns)
+        cf = cf_client()
+        proposed["zone_id"] = dns_set(cf, proposed["domain"], address, args.replace_dns)
         proposed["cloudflare"] = True
     else:
         say(f"Создайте A-запись без проксирования: {proposed['domain']} -> {address}")
@@ -742,9 +779,7 @@ def enable(data, args):
             for name in ("fullchain.pem", "privkey.pem"))
         apply_nginx(nginx_config(proposed, bootstrap=not certificate_ready))
         installation_step("certificate")
-        run(["certbot", "certonly", "--webroot", "-w", "/var/lib/remnanode-acme", "--non-interactive", "--agree-tos",
-             "--email", proposed["email"], "--cert-name", proposed["domain"], "-d", proposed["domain"], "--keep-until-expiring"],
-            "Получение или использование сертификата Let's Encrypt", timeout=300)
+        request_certificate(proposed, cf)
         with progress("Подключение сертификатов в /etc/rw-core/certs"):
             cert_links(proposed["domain"])
         patch_compose()
@@ -1021,6 +1056,8 @@ def parser():
     c = commands.add_parser("selfsteal"); subs = c.add_subparsers(dest="action", required=True)
     e = subs.add_parser("enable")
     e.add_argument("--domain"); e.add_argument("--email"); e.add_argument("--transport", choices=["reality", "tls"])
+    e.add_argument("--acme", choices=("auto", "dns-01", "http-01"), default="http-01",
+                   help="DNS-01 сохраняет отдельный токен Certbot для продления с правами 0600")
     e.add_argument("--local-port", type=int); e.add_argument("--ip")
     dns_mode = e.add_mutually_exclusive_group()
     dns_mode.add_argument("--cloudflare", action="store_true")
@@ -1203,9 +1240,12 @@ def website_menu_args(data, transport):
     automation = prompt("Настроить DNS через Cloudflare? да/нет", "да" if data.get("cloudflare") else "нет").lower()
     if automation in ("да", "д", "yes", "y"):
         args.append("--cloudflare")
+        use_dns = prompt("DNS-01 с сохранением токена Certbot для продления? да/нет", "да").lower()
+        if use_dns in ("да", "д", "yes", "y"):
+            args.extend(["--acme", "dns-01"])
         if not os.environ.get("CF_API_TOKEN") and not TOKEN.exists():
             # Collect the credential together with settings, before starting work.
-            token = prompt("Токен Cloudflare API (не сохраняется)", secret=True)
+            token = prompt("Токен Cloudflare API", secret=True)
             Cloudflare(token)
             return args, token
     elif automation not in ("нет", "н", "no", "n"):

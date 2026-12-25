@@ -113,6 +113,9 @@ def validate(plan):
         not (ip.is_loopback or ip.is_multicast or ip.is_reserved or int(ip) < 2**24)
     )
     require(s["transport"] in MANIFEST["transport_ports"])
+    require(s["acme"] in MANIFEST["acme"])
+    require(s["acme"] != "dns-01" or s["cloudflare"])
+    require(s["site"] or s["acme"] == "auto")
     tcp = ports(s["tcp"])
     udp = ports(s["udp"])
     require(tcp and s["api_port"] not in tcp)
@@ -432,6 +435,8 @@ def install(job):
             CLI,
             "selfsteal",
             "enable",
+            "--acme",
+            s["acme"],
             "--domain",
             plan["domain"],
             "--email",

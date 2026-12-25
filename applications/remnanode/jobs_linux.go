@@ -16,7 +16,7 @@ import (
 
 const root = "/opt/nodemonitor/"
 const work = root + "updates/application/"
-const pkg = "remnanode-v1"
+const pkg = "remnanode-v2"
 
 //go:embed install.py
 var installer string
