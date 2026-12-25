@@ -13,6 +13,14 @@ exec 9>/run/nodemonitor-install.lock
 flock -n 9 || exit 1
 root=/opt/nodemonitor
 binary=$PWD/agent
+if systemctl is-active --quiet nodemonitor-application.service || systemctl is-active --quiet nodemonitor-update.service; then
+  echo 'Сервер занят. Дождитесь окончания задания.' >&2; exit 1
+fi
+if [[ ${2:-} == --upgrade-apps ]]; then
+  node=${3:?}
+  [[ $node =~ ^[0-9a-f-]{36}$ && -f $root/credentials.json && -f application.pub ]] || exit 1
+  (cd "$root"; "$binary" matches "$endpoint" <<<"$node.upgrade")
+fi
 if [[ ${2:-} == --remove ]]; then
   node=${3:?Укажите ID сервера}
   [[ $node =~ ^[0-9a-f-]{36}$ && ! -L $root && -f $root/credentials.json ]] || exit 1
@@ -31,7 +39,15 @@ if [[ ${2:-} == --remove ]]; then
   docker compose -f docker-compose.yml rm -f agent
   docker compose -f docker-compose.yml down
   systemctl disable --now nodemonitor-helper.service nodemonitor-update.service
-  rm -f /etc/systemd/system/nodemonitor-{helper,update}.service /run/nodemonitor/helper.sock
+  if grep -qs '^ExecStart=/opt/nodemonitor/bin/nodemonitor-helper application-run' /etc/systemd/system/nodemonitor-application.service; then
+    systemctl disable nodemonitor-application.service
+    rm -f /etc/systemd/system/nodemonitor-application.service
+  fi
+  if [[ -d updates/application && ! -L updates/application ]]; then
+    rm -f updates/application/{ack,pending,manifest,manager,report,site.steps} updates/application/????????-????-????-????-????????????
+    rmdir updates/application || true
+  fi
+  rm -f application.pub /etc/systemd/system/nodemonitor-{helper,update}.service /run/nodemonitor/helper.sock
   systemctl daemon-reload
   while read -r tag; do
     if [[ $tag =~ ^nodemonitor-agent:[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -101,6 +117,14 @@ fi
 systemctl start docker
 docker compose version
 install -d -m 0700 "$root" "$root/bin" "$root/data" "$root/backups" "$root/updates"
+if [[ -f application.pub ]]; then
+  [[ $(stat -c %s application.pub) == 32 ]] || exit 1
+  if [[ -e $root/application.pub ]]; then
+    cmp -s application.pub "$root/application.pub" || { echo 'Другой ключ приложений.' >&2; exit 1; }
+  else
+    install -m 0600 application.pub "$root/application.pub"
+  fi
+fi
 if [[ -f release.pub ]]; then
   [[ $(stat -c %s release.pub) == 32 ]] || exit 1
   if [[ -f $root/release.pub ]]; then
@@ -116,13 +140,13 @@ if [[ -f $root/docker-compose.yml ]] && ! cmp -s docker-compose.yml "$root/docke
     aa2c1e0f78cabd3e4b418d8dcd777dc597c6ecdc928cb686346e5ccad3ceebe3) old=0.2.0 ;;
     *)
       old=$(sed -nE 's/^    image: nodemonitor-agent:([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})$/\1/p' "$root/docker-compose.yml")
-      if [[ -z $old ]] || ! cmp -s <(sed "s/nodemonitor-agent:0.4.2/nodemonitor-agent:$old/" docker-compose.yml) "$root/docker-compose.yml"; then
+      if [[ -z $old ]] || ! cmp -s <(sed "s/nodemonitor-agent:0.5.0/nodemonitor-agent:$old/" docker-compose.yml) "$root/docker-compose.yml"; then
         echo 'Локальный docker-compose.yml изменён. Сверьте его с шаблоном комплекта перед обновлением.' >&2; exit 1
       fi ;;
   esac
   install -m 0600 "$root/docker-compose.yml" "$root/backups/docker-compose-$old.yml"
 fi
-docker build --network=none -t nodemonitor-agent:0.4.2 .
+docker build --network=none -t nodemonitor-agent:0.5.0 .
 install -d -o 65532 -g 65532 -m 0700 "$root/data/queue"
 if [[ ! -e $root/ca.crt ]]; then
   if [[ -s ca.crt ]]; then
@@ -147,14 +171,14 @@ install -m 0600 docker-compose.yml "$root/"
 install -m 0755 helper "$root/bin/helper.new"
 mv -f "$root/bin/helper.new" "$root/bin/nodemonitor-helper"
 install -m 0700 helper "$root/backups/guard"
-install -m 0644 nodemonitor-update.service /etc/systemd/system/
+install -m 0644 nodemonitor-application.service nodemonitor-update.service /etc/systemd/system/
 install -m 0644 nodemonitor-helper.service /etc/systemd/system/nodemonitor-helper.service
 "$root/bin/nodemonitor-helper" configure
 systemctl daemon-reload
-systemctl enable nodemonitor-helper.service nodemonitor-update.service
+systemctl enable nodemonitor-application.service nodemonitor-helper.service nodemonitor-update.service
 systemctl restart nodemonitor-helper.service
 systemctl is-active --quiet nodemonitor-helper.service
 echo 'Helper запущен.'
 cd "$root"
 docker compose up -d --force-recreate agent
-echo 'Agent 0.4.2 запущен. Проверьте первый сигнал в панели.'
+echo 'Agent 0.5.0 запущен. Проверьте первый сигнал в панели.'

@@ -1,0 +1,15 @@
+[Unit]
+Description=NodeMonitor signed Remnawave installation and local recovery
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/opt/nodemonitor/bin/nodemonitor-helper application-run
+ExecStopPost=/opt/nodemonitor/bin/nodemonitor-helper application-recover
+TimeoutStartSec=40min
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

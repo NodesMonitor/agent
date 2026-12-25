@@ -115,5 +115,6 @@ func main() {
 		log.Fatal(err)
 	}
 	defer c.Close()
+	go applications(pb.NewTelemetryClient(c), cfg)
 	run(pb.NewTelemetryClient(c), cfg)
 }

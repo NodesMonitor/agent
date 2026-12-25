@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NodesMonitor/agent/applications/remnanode"
 	"github.com/NodesMonitor/agent/cmd/internal/host"
 	"github.com/NodesMonitor/agent/cmd/internal/updates"
 	"golang.org/x/sys/unix"
@@ -29,11 +30,13 @@ func handle(c *net.UnixConn) {
 	if err != nil || peer == nil || peer.Uid != 65532 {
 		return
 	}
-	cmd, err := bufio.NewReader(io.LimitReader(c, 1024)).ReadString('\n')
+	cmd, err := bufio.NewReader(io.LimitReader(c, 32768)).ReadString('\n')
 	if err != nil {
 		return
 	}
 	switch cmd {
+	case "application\n":
+		json.NewEncoder(c).Encode(remnanode.Status())
 	case "status\n":
 		status := host.Status{Version: host.Version, Status: "ready", System: system(), Load: host.Load(read("/proc/loadavg")), Interfaces: interfaces()}
 		updates.UpdateStatus(&status)
@@ -41,7 +44,11 @@ func handle(c *net.UnixConn) {
 	case "disks\n":
 		json.NewEncoder(c).Encode(disks())
 	default:
-		json.NewEncoder(c).Encode(updates.Dispatch(strings.TrimSuffix(cmd, "\n")))
+		if body, ok := strings.CutPrefix(cmd, "application "); ok {
+			json.NewEncoder(c).Encode(!updates.Active() && remnanode.Dispatch([]byte(body)))
+		} else {
+			json.NewEncoder(c).Encode(!remnanode.Active() && updates.Dispatch(strings.TrimSuffix(cmd, "\n")))
+		}
 	}
 }
 
@@ -49,6 +56,8 @@ func main() {
 	if len(os.Args) > 1 {
 		var err error
 		switch os.Args[1] {
+		case "application-run", "application-recover":
+			remnanode.Run(os.Args[1] == "application-recover")
 		case "configure":
 			err = updates.Configure()
 		case "apply", "recover":

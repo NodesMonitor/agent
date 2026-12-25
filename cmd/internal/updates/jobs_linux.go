@@ -38,6 +38,11 @@ func config() (cfg nodeConfig, ok bool) {
 	return cfg, ok
 }
 
+func Active() bool {
+	var op operation
+	return readJSON(current, &op) == nil && op.active()
+}
+
 func UpdateStatus(status *host.Status) {
 	if _, ok := config(); ok {
 		status.UpdateArch = runtime.GOARCH
