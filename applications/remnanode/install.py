@@ -89,7 +89,7 @@ def site_progress():
                 emit(step)
 
 
-def run(*cmd, timeout=60, data=None, env=None, capture=False):
+def run(*cmd, timeout=60, data=None, env=None, capture=False, pass_fds=()):
     # No subprocess output or free-form strings enter reports or journald.
     with subprocess.Popen(
         cmd,
@@ -97,6 +97,7 @@ def run(*cmd, timeout=60, data=None, env=None, capture=False):
         stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         env=env,
+        pass_fds=pass_fds,
         # Nginx needs traversal/read access for ACME and static site files.
         # The CLI explicitly protects its config, tokens and backups.
         umask=0o022 if env or cmd[0] == "apt-get" else 0o077,

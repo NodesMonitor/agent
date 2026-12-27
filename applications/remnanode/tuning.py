@@ -8,6 +8,8 @@ HOST_FILES = {
     "hash": "/etc/modprobe.d/nodemonitor-remnanode.conf",
     "docker": "/etc/docker/daemon.json",
     "logs": "/etc/logrotate.d/remnanode",
+    "state": "/etc/remnanode/config.json",
+    "environment": "/opt/remnanode/.env",
 }
 HASH_PATH = "/sys/module/nf_conntrack/parameters/hashsize"
 LOG_CONFIG = """/var/log/remnanode/*.log {
@@ -320,6 +322,10 @@ def recover_host(reason="interrupted"):
                 attempt(shutil.copy2, directory / name, path)
             else:
                 attempt(path.unlink, True)
+        if "environment" in record["files"]:
+            attempt(
+                reload_api, json.loads((directory / "state").read_text())["node_port"]
+            )
         for k, v in record["sysctl"].items():
             if current_value(k) != v:
                 attempt(run, "sysctl", "-q", "-w", k + "=" + v)
@@ -439,14 +445,186 @@ def host_services(opts, plan):
         )
 
 
+def reload_api(port):
+    run(
+        "docker",
+        "compose",
+        "-f",
+        NODE / "docker-compose.yml",
+        "up",
+        "-d",
+        "--no-deps",
+        "--pull",
+        "never",
+        "--no-build",
+        "remnanode",
+        timeout=60,
+    )
+    for _ in range(30):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                return
+        except OSError:
+            time.sleep(1)
+    raise Stop("verifying")
+
+
+def existing_plan(request):
+    if "host" in request:
+        opts = request["host"]
+        return opts, host_plan(opts)
+    opts = dict(groups=["ufw"], ipv6="keep", ipv6_ports=False, tcp=[], udp=[])
+    plan = host_plan(opts)
+    state = json.loads(host_file("state").read_text())
+    require(
+        state.get("version") == 1 and state.get("mode") in ("plain", "selfsteal"),
+        "missing_profile",
+    )
+    if "access" in request:
+        access = request["access"]
+        address = ipaddress.IPv4Address(access["panel_ip"] or plan["panel"])
+        require(
+            not (
+                address.is_loopback
+                or address.is_multicast
+                or address.is_reserved
+                or int(address) < 2**24
+            )
+        )
+        target = access["api_port"] if access["api_port"] is not None else plan["api"]
+        require(type(target) is int and 1 <= target <= 65535)
+        plan["files"]["state"] = True
+        if target != plan["api"]:
+            require(
+                target >= 1024
+                and target not in plan["ssh"] + [state.get("local_port")]
+                and not read("ss", "-Hlnt", "sport", "=", ":" + str(target)),
+                "occupied",
+            )
+            require(
+                read(
+                    "docker",
+                    "compose",
+                    "-f",
+                    NODE / "docker-compose.yml",
+                    "config",
+                    "--services",
+                )
+                == "remnanode",
+                "conflict",
+            )
+            image = read("docker", "inspect", "-f", "{{.Config.Image}}", "remnanode")
+            require(
+                image == IMAGE
+                and read("docker", "image", "inspect", "-f", "{{.Id}}", IMAGE)
+                == read("docker", "inspect", "-f", "{{.Image}}", "remnanode"),
+                "conflict",
+            )
+            plan["files"]["environment"] = True
+        plan["panel"], plan["api"] = str(address), target
+    else:
+        website = dict(request["website"])
+        domain = website.pop("domain")
+        require(set(website) == {"site", "email", "transport", "cloudflare", "acme"})
+        settings = dict(
+            MANIFEST["defaults"],
+            panel_ip=plan["panel"],
+            api_port=plan["api"],
+            **website,
+        )
+        validate(dict(settings=settings, domain=domain))
+        require(
+            CLI.is_file() and not CLI.is_symlink() and "selfsteal" in CLI.read_text(),
+            "missing_profile",
+        )
+        require(not VHOST.exists() or state["mode"] == "selfsteal", "conflict")
+    payload = json.dumps(
+        [plan["digest"], request.get("website"), request.get("access")], sort_keys=True
+    )
+    plan["digest"] = hashlib.sha256(payload.encode()).hexdigest()
+    return opts, plan
+
+
+def change_access(opts, plan):
+    state_path = host_file("state")
+    state = json.loads(state_path.read_text())
+    old_port, old_ip = state["node_port"], state["panel_ip"]
+    emit("configuration")
+    if (old_port, old_ip) != (plan["api"], plan["panel"]):
+        run(
+            "ufw",
+            "--force",
+            "delete",
+            "allow",
+            "from",
+            old_ip,
+            "to",
+            "any",
+            "port",
+            str(old_port),
+            "proto",
+            "tcp",
+        )
+    host_services(opts, plan)
+    state.update(panel_ip=plan["panel"], node_port=plan["api"])
+    replace_file(state_path, json.dumps(state).encode(), 0o600)
+    if old_port != plan["api"]:
+        env = host_file("environment")
+        text, count = re.subn(
+            r"^NODE_PORT=.*$",
+            "NODE_PORT=" + str(plan["api"]),
+            env.read_text(),
+            flags=re.M,
+        )
+        require(count == 1, "conflict")
+        replace_file(env, text.encode(), 0o600)
+        emit("verifying")
+        reload_api(plan["api"])
+
+
+def change_website(job, lock):
+    website = job["plan"]["website"]
+    token = job.get("token", "")
+    if website["cloudflare"]:
+        require(re.fullmatch(r"[a-zA-Z0-9._-]{10,512}", token))
+    args = [
+        "/usr/bin/python3",
+        "-I",
+        "manager",
+        "selfsteal",
+        "enable" if website["site"] else "disable",
+        "--panel-updated",
+    ]
+    if website["site"]:
+        args += [
+            "--domain",
+            website["domain"],
+            "--email",
+            website["email"],
+            "--transport",
+            website["transport"],
+            "--acme",
+            website["acme"],
+            "--cloudflare" if website["cloudflare"] else "--manual-dns",
+        ]
+    Path("site.steps").unlink(missing_ok=True)
+    emit("site")
+    run(
+        *args,
+        timeout=1100,
+        data=token + "\n",
+        env=dict(os.environ, NM_TOKEN_STDIN="1", NM_MANAGER_LOCK=str(lock.fileno())),
+        pass_fds=(lock.fileno(),),
+    )
+
+
 def tune_host(job):
     with open("/run/remnanode-manager.lock", "a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Stop("busy")
-        opts = job["plan"]["host"]
-        plan = host_plan(opts)
+        opts, plan = existing_plan(job["plan"])
         proof = Path("host-preview")
         if job["operation"] == "host_check":
             write(proof, json.dumps([job["id"], plan["digest"], time.time()]))
@@ -473,11 +651,21 @@ def tune_host(job):
                 timeout=600,
             )
             require(host_plan(opts)["digest"] == digest, "changed")
-        values, modules = host_values(opts, plan)
-        save_host(opts, plan, values)
-        emit("tuning")
-        apply_kernel(values, modules)
-        host_services(opts, plan)
+        if "website" in job["plan"]:
+            await_panel()
+            change_website(job, lock)
+            node_running()
+            emit("succeeded")
+            return
+        if "access" in job["plan"]:
+            save_host(opts, plan, {})
+            change_access(opts, plan)
+        else:
+            values, modules = host_values(opts, plan)
+            save_host(opts, plan, values)
+            emit("tuning")
+            apply_kernel(values, modules)
+            host_services(opts, plan)
         require(host_ssh() == plan["ssh"], "ssh")
         node_running()
         await_panel()

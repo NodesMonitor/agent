@@ -748,7 +748,7 @@ def enable(data, args):
     if not 1024 <= proposed["local_port"] <= 65535 or proposed["local_port"] in (80, 443, int(data["node_port"])):
         raise Failure("Локальный порт сайта должен быть 1024–65535 и отличаться от клиентского порта и порта API.")
     if data.get("mode") == "selfsteal" and any(proposed[k] != data[k] for k in ("domain", "transport", "local_port")):
-        confirm("Смена домена, транспорта или порта требует согласованного изменения в панели. Продолжить?")
+        confirm("Смена домена, транспорта или порта требует согласованного изменения в панели. Продолжить?", getattr(args, "panel_updated", False))
     if not (NGINX.exists() and proposed["local_port"] == data.get("local_port")):
         ensure_local_port(proposed["local_port"])
     _, listeners = run(["ss", "-ltnp", "sport = :80"], label="Проверка доступности HTTP-порта")
@@ -1098,6 +1098,7 @@ def parser():
     c.add_argument("--ipv6", choices=["yes", "no"], default="no"); c.add_argument("--udp", choices=["yes", "no"], default="no")
     c = commands.add_parser("selfsteal"); subs = c.add_subparsers(dest="action", required=True)
     e = subs.add_parser("enable")
+    e.add_argument("--panel-updated", action="store_true")
     e.add_argument("--domain"); e.add_argument("--email"); e.add_argument("--transport", choices=["reality", "tls"])
     e.add_argument("--acme", choices=("auto", "dns-01", "http-01"), default="http-01",
                    help="DNS-01 сохраняет отдельный токен Certbot для продления с правами 0600")
@@ -1409,7 +1410,8 @@ def main(argv=None):
     # Read-only commands and deploy hooks can run while renewal holds the lock.
     read_only = args.command in ("menu", "status", "check", "logs") or (args.command == "cert" and args.action == "status") or (args.command == "dns" and args.action == "show")
     renewal_child = args.command == "cert" and args.action == "deploy" and os.environ.get("REMNANODE_RENEW_CHILD") == "1"
-    with open("/run/remnanode-manager.lock", "w") as lock:
+    inherited = os.environ.get("NM_MANAGER_LOCK")
+    with (os.fdopen(int(inherited), "a") if inherited else open("/run/remnanode-manager.lock", "w")) as lock:
         if not read_only and not renewal_child:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

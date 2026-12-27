@@ -265,6 +265,53 @@ class InstallerTest(unittest.TestCase):
         run.assert_called_once_with("sysctl", "-q", "-w", "test=100")
         self.assertIn("rollback", worker["status"]["completed"])
 
+    def test_api_change_preserves_secret_and_only_reloads_for_new_port(self):
+        worker = self.host_worker()
+        Path("state").write_text(json.dumps(dict(node_port=2222, panel_ip="192.0.2.3")))
+        original = "NODE_PORT=2222\nSECRET_KEY='test-only'\n"
+        Path("environment").write_text(original)
+        reload_api = Mock()
+        with patch.dict(
+            worker,
+            host_file=Path,
+            run=Mock(),
+            host_services=Mock(),
+            reload_api=reload_api,
+        ):
+            worker["change_access"]({}, dict(panel="192.0.2.4", api=2222))
+            reload_api.assert_not_called()
+            self.assertEqual(Path("environment").read_text(), original)
+            worker["change_access"]({}, dict(panel="192.0.2.4", api=3222))
+            reload_api.assert_called_once_with(3222)
+            self.assertEqual(
+                Path("environment").read_text(), original.replace("2222", "3222")
+            )
+            self.assertEqual(json.loads(Path("state").read_text())["node_port"], 3222)
+
+    def test_website_change_uses_bundled_manager_and_private_input(self):
+        worker = self.host_worker()
+        site = dict(
+            site=True,
+            domain="node.example.org",
+            email="test@example.org",
+            transport="tls",
+            cloudflare=True,
+            acme="dns-01",
+        )
+        command = Mock()
+        secret = "sample-token"
+        with patch.dict(worker, run=command), open("lock", "a") as lock:
+            worker["change_website"](dict(plan=dict(website=site), token=secret), lock)
+        args, kwargs = command.call_args
+        self.assertEqual(
+            args[:5], ("/usr/bin/python3", "-I", "manager", "selfsteal", "enable")
+        )
+        self.assertNotIn(secret, args)
+        self.assertNotIn(secret, kwargs["env"].values())
+        self.assertEqual(kwargs["data"], secret + "\n")
+        self.assertIn("dns-01", args)
+        self.assertNotIn("--replace-dns", args)
+
     def test_progress_allowlist(self):
         Path("site.steps").write_text("dns\nsensitive line\nwebsite\n")
         self.worker["site_progress"]()
