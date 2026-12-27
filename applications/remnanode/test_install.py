@@ -1,11 +1,13 @@
 """Pure package checks, without calling Docker, UFW, DNS or the public CA."""
 
 import json
+import io
 import os
 from pathlib import Path
 import runpy
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 
@@ -173,6 +175,95 @@ class InstallerTest(unittest.TestCase):
         ):
             with self.assertRaisesRegex(self.worker["Stop"], "firewall"):
                 check({"nftables": [*rules, extra]})
+
+    def host_worker(self):
+        worker = self.worker["emit"].__globals__
+        exec((HERE / "tuning.py").read_text(), worker)
+        Path("profile").write_bytes((HERE / "profile.json").read_bytes())
+        return worker
+
+    def test_host_profile_bounds(self):
+        worker = self.host_worker()
+        profile = json.loads(Path("profile").read_text())
+        self.assertEqual(sum(map(len, profile.values())), 74)
+        self.assertTrue(profile.keys() <= set(worker["MANIFEST"]["host_groups"]))
+        limit = worker["conntrack_limit"]
+        self.assertEqual(
+            [limit(n) for n in (256, 1024, 16384)], [65536, 131072, 1048576]
+        )
+        self.assertEqual(worker["reserved_ports"]("22,80-82,81"), {22, 80, 81, 82})
+        opts = dict(groups=["ufw"], tcp=[443], udp=[], ipv6="keep", ipv6_ports=True)
+        worker["validate_host"](opts)
+        for change in (
+            dict(groups=["shell"]),
+            dict(groups=["ufw", "ufw"]),
+            dict(ipv6="disable"),
+            dict(groups=["logs"]),
+            dict(tcp=[True]),
+            dict(tcp=[443, 443]),
+            dict(udp=[65536]),
+            dict(command="ignored"),
+        ):
+            with self.assertRaises(worker["Stop"]):
+                worker["validate_host"](dict(opts, **change))
+
+    def test_host_check_cannot_install_or_apply_changed_plan(self):
+        worker = self.host_worker()
+        plan = dict(
+            host=dict(groups=["logs"], tcp=[], udp=[], ipv6="keep", ipv6_ports=False)
+        )
+        install, save = Mock(), Mock()
+        preview = dict(ssh=[22], digest="initial")
+        with (
+            patch.dict(
+                worker, install=install, save_host=save, host_plan=lambda _: preview
+            ),
+            patch("fcntl.flock"),
+            patch.dict(worker, open=lambda *_: io.StringIO()),
+        ):
+
+            def dispatch(operation):
+                request = dict(id="check", operation=operation, plan=plan)
+                with patch("sys.stdin", io.StringIO(json.dumps(request))):
+                    worker["main"]()
+
+            dispatch("host_check")
+            self.assertEqual(worker["status"]["stage"], "ready")
+            plan["check_id"] = "check"
+            preview["digest"] = "modified"
+            dispatch("host_apply")
+            self.assertEqual(worker["status"]["reason"], "changed")
+            save.assert_not_called()
+            install.assert_not_called()
+
+    def test_interrupted_host_job_restores_previous_values(self):
+        worker = self.host_worker()
+        job = "a" * 36
+        worker["status"]["job_id"] = job
+        current = Path("config")
+        current.write_text("before")
+        opts = dict(groups=["buffers"])
+        run = Mock()
+        with patch.dict(
+            worker,
+            BACKUPS=Path("."),
+            host_file=lambda _: current,
+            run=run,
+            current_value=lambda _: "100",
+        ):
+            worker["save_host"](
+                opts, dict(files={"buffers": None}), {"buffers": {"test": "200"}}
+            )
+            current.write_text("after")
+            with (
+                patch.dict(worker, current_value=lambda _: "200"),
+                patch("sys.stdin", io.StringIO()),
+            ):
+                worker["main"]()
+        self.assertEqual(current.read_text(), "before")
+        self.assertFalse(Path("host-restore").exists())
+        run.assert_called_once_with("sysctl", "-q", "-w", "test=100")
+        self.assertIn("rollback", worker["status"]["completed"])
 
     def test_progress_allowlist(self):
         Path("site.steps").write_text("dns\nsensitive line\nwebsite\n")

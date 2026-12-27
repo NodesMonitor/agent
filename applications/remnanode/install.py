@@ -504,6 +504,10 @@ def configure_firewall(s):
         and "DENY" in listed[1],
         "firewall",
     )
+    await_panel()
+
+
+def await_panel():
     # Start waiting only once rules are actually live.
     emit("firewall")
     for _ in range(45):
@@ -660,10 +664,17 @@ def install(job):
 def main():
     job = sys.stdin.read()
     try:
+        if Path("host-restore").exists():
+            return recover_host()
         require(job, "interrupted")
-        install(json.loads(job))
+        request = json.loads(job)
+        if request["operation"] in ("host_check", "host_apply"):
+            return tune_host(request)
+        install(request)
     except Exception as error:
         reason = str(error) if isinstance(error, Stop) else status["stage"]
+        if Path("host-restore").exists():
+            return recover_host(reason)
         if SNAP.exists() and json.loads(SNAP.read_text())["directory"].endswith(
             "-" + status["job_id"]
         ):

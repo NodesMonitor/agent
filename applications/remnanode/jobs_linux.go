@@ -16,10 +16,16 @@ import (
 
 const root = "/opt/nodemonitor/"
 const work = root + "updates/application/"
-const pkg = "remnanode-v2"
+const pkg = "remnanode-v3"
 
 //go:embed install.py
 var installer string
+
+//go:embed tuning.py
+var tuning string
+
+//go:embed profile.json
+var profile []byte
 
 //go:embed manager.py
 var manager []byte
@@ -39,7 +45,10 @@ func verify(job *common.ApplicationJob, key []byte, node string, now int64) (s s
 	if len(key) != ed25519.PublicKeySize || len(job.Specification) > 16384 || !ed25519.Verify(key, job.Specification, job.Signature) || json.Unmarshal(job.Specification, &s) != nil {
 		return
 	}
-	ok = s.Node == node && idPattern.MatchString(node) && idPattern.MatchString(s.ID) && s.Package == pkg && s.Expires > now && s.Expires <= now+120 && (s.Operation == "check" || s.Operation == "install" || s.Operation == "confirm")
+	switch s.Operation {
+	case "check", "install", "confirm", "host_check", "host_apply":
+		ok = s.Node == node && idPattern.MatchString(node) && idPattern.MatchString(s.ID) && s.Package == pkg && s.Expires > now && s.Expires <= now+120
+	}
 	return
 }
 
@@ -159,11 +168,11 @@ func Run(recoverOnly bool) {
 		}
 		body = raw
 	}
-	if !write("manager", manager) || !write("manifest", manifest) {
+	if !write("manager", manager) || !write("manifest", manifest) || !write("profile", profile) {
 		fail("storage")
 		return
 	}
-	cmd := exec.Command("/usr/bin/python3", "-I", "-c", installer)
+	cmd := exec.Command("/usr/bin/python3", "-I", "-c", tuning+"\n"+installer)
 	cmd.Dir = work
 	cmd.Stdin = bytes.NewReader(body)
 	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive", "HOME=/root"}
