@@ -16,13 +16,16 @@ import (
 
 const root = "/opt/nodemonitor/"
 const work = root + "updates/application/"
-const pkg = "remnanode-v3"
+const pkg = "remnanode-v4"
 
 //go:embed install.py
 var installer string
 
 //go:embed tuning.py
 var tuning string
+
+//go:embed blocklist.py
+var blocklist string
 
 //go:embed profile.json
 var profile []byte
@@ -172,7 +175,7 @@ func Run(recoverOnly bool) {
 		fail("storage")
 		return
 	}
-	cmd := exec.Command("/usr/bin/python3", "-I", "-c", tuning+"\n"+installer)
+	cmd := exec.Command("/usr/bin/python3", "-I", "-c", blocklist+"\n"+tuning+"\n"+installer)
 	cmd.Dir = work
 	cmd.Stdin = bytes.NewReader(body)
 	cmd.Env = []string{"PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8", "DEBIAN_FRONTEND=noninteractive", "HOME=/root"}

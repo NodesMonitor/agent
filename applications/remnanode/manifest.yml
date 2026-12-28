@@ -1,5 +1,6 @@
 {
-  "id":"remnanode-v3","name":"Remnawave Node","manager":"2.3.0",
+  "id":"remnanode-v4","name":"Remnawave Node","manager":"2.3.0",
+  "host_actions":["host","access","website","blocklist"],
   "os":["ubuntu","debian"],"architectures":["amd64","arm64"],
   "requires":["systemd","python3","docker","docker compose","ss","sshd"],
   "dependencies":["ufw","python3-yaml"],"site_dependencies":["nginx","git","certbot","dnsutils"],

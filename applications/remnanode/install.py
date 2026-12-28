@@ -665,6 +665,8 @@ def install(job):
 def main():
     job = sys.stdin.read()
     try:
+        if Path("blocklist-restore").exists():
+            return recover_blocklist()
         if Path("host-restore").exists():
             return recover_host()
         require(job, "interrupted")
@@ -674,6 +676,8 @@ def main():
         install(request)
     except Exception as error:
         reason = str(error) if isinstance(error, Stop) else status["stage"]
+        if Path("blocklist-restore").exists():
+            return recover_blocklist(reason)
         if Path("host-restore").exists():
             return recover_host(reason)
         if SNAP.exists() and json.loads(SNAP.read_text())["directory"].endswith(

@@ -26,6 +26,7 @@ func TestSignedJobs(t *testing.T) {
 		{id, node, "confirm", pkg, 50, true},
 		{id, node, "host_check", pkg, 50, true},
 		{id, node, "host_apply", pkg, 50, true},
+		{id, node, "host_apply", "remnanode-v3", 50, false},
 		{id, node, "host_apply", "remnanode-v2", 50, false},
 		{id, id, "install", pkg, 50, false},
 		{id, node, "install", pkg, 100, false},
@@ -53,7 +54,7 @@ func TestEmbeddedPackage(t *testing.T) {
 	if json.Unmarshal(manifest, &doc) != nil || doc.ID != pkg || doc.Defaults["api_port"] != float64(2222) || doc.Defaults["http"] != true {
 		t.Fatal("manifest mismatch")
 	}
-	if len(manager) == 0 || len(installer) == 0 {
+	if len(manager) == 0 || len(installer) == 0 || len(blocklist) == 0 {
 		t.Fatal("missing installer")
 	}
 }

@@ -312,6 +312,126 @@ class InstallerTest(unittest.TestCase):
         self.assertIn("dns-01", args)
         self.assertNotIn("--replace-dns", args)
 
+    def test_legacy_cleanup_matches_only_owned_table_and_units(self):
+        manager = runpy.run_path(str(HERE / "manager.py"))
+        remove = manager["remove_legacy_scanner_rules"]
+        calls = []
+        tables = [
+            "table inet remnanode_blocklist_extra",
+            "table ip remnanode_blocklist",
+            "table inet admin",
+        ]
+
+        def fake(cmd, **kwargs):
+            calls.append(cmd)
+            if cmd == ["nft", "list", "tables"]:
+                return 0, "\n".join(tables)
+            if cmd[:2] == ["systemctl", "show"]:
+                return 0, "LoadState=not-found\nActiveState=inactive"
+            return 0, ""
+
+        with (
+            patch.dict(
+                remove.__globals__,
+                run=fake,
+                LEGACY_FILES=(),
+                LEGACY_CACHE=Path("cache"),
+            ),
+            patch("shutil.which", return_value="available"),
+        ):
+            self.assertFalse(remove())
+            tables.append("table inet remnanode_blocklist")
+            self.assertTrue(remove())
+        self.assertEqual(
+            [cmd for cmd in calls if cmd[0] == "nft" and cmd[1] != "list"],
+            [["nft", "delete", "table", "inet", "remnanode_blocklist"]],
+        )
+        self.assertTrue(all(cmd[0] == "nft" or cmd[1] == "show" for cmd in calls))
+
+    def test_legacy_check_is_read_only_and_rejects_changed_table(self):
+        worker = self.host_worker()
+        exec((HERE / "blocklist.py").read_text(), worker)
+        manager = dict(
+            LEGACY_FILES=(),
+            LEGACY_CACHE=Path("cache"),
+            legacy_inventory=lambda: (False, [], True),
+        )
+        cleanup = Mock()
+        preview = dict(id="review", operation="host_check", plan=dict(blocklist=True))
+        table = Mock(return_value="table inet remnanode_blocklist { }")
+        with (
+            patch.dict(
+                worker,
+                host_ssh=lambda: [22],
+                legacy_table=table,
+                apply_blocklist=cleanup,
+                open=lambda *_: io.StringIO(),
+            ),
+            patch("fcntl.flock"),
+            patch("shutil.which", return_value="available"),
+            patch("runpy.run_path", return_value=manager),
+        ):
+            worker["tune_host"](preview)
+            self.assertIn("blocklist_table", worker["status"]["completed"])
+            self.assertNotIn("inet", Path("report").read_text())
+            table.return_value = ""
+            apply = dict(
+                id="apply",
+                operation="host_apply",
+                plan=dict(blocklist=True, check_id="review"),
+            )
+            with self.assertRaisesRegex(worker["Stop"], "changed"):
+                worker["tune_host"](apply)
+            with self.assertRaisesRegex(worker["Stop"], "invalid"):
+                worker["tune_host"](
+                    dict(preview, plan=dict(blocklist=True, table="admin"))
+                )
+            cleanup.assert_not_called()
+
+    def test_cleanup_timeout_restores_backup(self):
+        worker = self.host_worker()
+        exec((HERE / "blocklist.py").read_text(), worker)
+        worker["status"]["job_id"] = "a" * 36
+        timer = Path("timer")
+        timer.write_text("test")
+        manager = dict(
+            LEGACY_FILES=(timer,),
+            LEGACY_CACHE=Path("cache"),
+            legacy_inventory=lambda: (False, [], False),
+            remove_legacy_scanner_rules=timer.unlink,
+        )
+        plan = dict(
+            manager=manager,
+            ssh=[22],
+            table="test",
+            parts=["blocklist_table"],
+            active=["remnanode-blocklist.timer"],
+        )
+        commands = Mock()
+        with (
+            patch.dict(
+                worker,
+                BACKUPS=Path("backups"),
+                run=commands,
+                legacy_table=Mock(side_effect=["test", ""]),
+                host_ssh=lambda: [22],
+                await_panel=Mock(side_effect=worker["Stop"]("timeout")),
+            ),
+            patch("runpy.run_path", return_value=manager),
+        ):
+            with self.assertRaisesRegex(worker["Stop"], "timeout"):
+                worker["apply_blocklist"](plan)
+            self.assertFalse(timer.exists())
+            with patch("sys.stdin", io.StringIO()):
+                worker["main"]()
+        self.assertEqual(timer.read_text(), "test")
+        self.assertIn("rollback", worker["status"]["completed"])
+        self.assertFalse(Path("blocklist-restore").exists())
+        commands.assert_any_call("systemctl", "start", "remnanode-blocklist.timer")
+        commands.assert_any_call(
+            "nft", "-f", Path("backups") / ("blocklist-" + "a" * 36) / "table.nft"
+        )
+
     def test_progress_allowlist(self):
         Path("site.steps").write_text("dns\nsensitive line\nwebsite\n")
         self.worker["site_progress"]()

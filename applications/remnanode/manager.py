@@ -166,8 +166,8 @@ def atomic_write(path, value, mode=0o600):
             os.unlink(name)
 
 
-def remove_legacy_scanner_rules():
-    """Remove only this installer's old resources; never flush the host ruleset."""
+def legacy_inventory():
+    """Inspect only the resources owned by the pre-2.2 blocklist."""
     artifacts = any(p.exists() or p.is_symlink() for p in (*LEGACY_FILES, LEGACY_CACHE))
     for path in LEGACY_FILES:
         if path.exists() and path.is_dir() and not path.is_symlink():
@@ -190,6 +190,12 @@ def remove_legacy_scanner_rules():
         table_exists = bool(re.search(r"^table inet remnanode_blocklist\s*$", output, re.M))
     elif artifacts or loaded_units:
         raise Failure("Для проверки и удаления старого фильтра нужна утилита nft. Установите пакет nftables и повторите запуск меню.")
+    return artifacts, loaded_units, table_exists
+
+
+def remove_legacy_scanner_rules():
+    """Remove only this installer's old resources; never flush the host ruleset."""
+    artifacts, loaded_units, table_exists = legacy_inventory()
     if not (artifacts or loaded_units or table_exists):
         return False
     with progress("Удаление старой блокировки сканеров"):
@@ -197,6 +203,9 @@ def remove_legacy_scanner_rules():
         for unit in loaded_units:
             run(["systemctl", "stop", unit])
             run(["systemctl", "disable", unit])
+        if loaded_units:
+            # ExecStop can already have removed the table.
+            table_exists = legacy_inventory()[2]
         if table_exists:
             run(["nft", "delete", "table", "inet", "remnanode_blocklist"])
         for path in LEGACY_FILES:

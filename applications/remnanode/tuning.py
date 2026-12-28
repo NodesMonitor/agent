@@ -624,10 +624,16 @@ def tune_host(job):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise Stop("busy")
-        opts, plan = existing_plan(job["plan"])
+        cleanup = "blocklist" in job["plan"]
+        if cleanup:
+            plan = blocklist_plan(job)
+        else:
+            opts, plan = existing_plan(job["plan"])
         proof = Path("host-preview")
         if job["operation"] == "host_check":
             write(proof, json.dumps([job["id"], plan["digest"], time.time()]))
+            if cleanup:
+                status["completed"] = plan["parts"] or ["blocklist_empty"]
             emit("ready", ssh_ports=plan["ssh"], firewall="preserve")
             return
         require(proof.exists(), "changed")
@@ -640,6 +646,8 @@ def tune_host(job):
         )
         proof.unlink()
         emit("backup", ssh_ports=plan["ssh"], firewall="preserve")
+        if cleanup:
+            return apply_blocklist(plan)
         if "logs" in opts["groups"] and not shutil.which("logrotate"):
             run("apt-get", "update", "-qq", timeout=300)
             run(
